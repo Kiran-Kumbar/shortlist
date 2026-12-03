@@ -1,0 +1,15 @@
+# secrets and personal data never go to GitHub
+.env
+profiles/*
+!profiles/example/
+data/
+*.db
+screenshots/
+output/
+
+# python
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/

@@ -1,0 +1,65 @@
+# Companies whose public career-site APIs are polled.
+# Every entry was checked live (Dec 2026) and had open roles in India.
+# Add more with:  jobagent companies-check  (prints job and India counts per entry)
+# ats: greenhouse | lever | ashby | smartrecruiters | workable
+
+companies:
+  # --- Greenhouse ---
+  - {name: Razorpay, ats: greenhouse, slug: razorpaysoftwareprivatelimited}
+  - {name: Groww, ats: greenhouse, slug: groww}
+  - {name: HackerRank, ats: greenhouse, slug: hackerrank}
+  - {name: Druva, ats: greenhouse, slug: druva}
+  - {name: PubMatic, ats: greenhouse, slug: pubmatic}
+  - {name: Sumo Logic, ats: greenhouse, slug: sumologic}
+  - {name: Turing, ats: greenhouse, slug: turing}
+  - {name: Rubrik, ats: greenhouse, slug: rubrik}
+  - {name: Databricks, ats: greenhouse, slug: databricks}
+  - {name: Stripe, ats: greenhouse, slug: stripe}
+  - {name: Twilio, ats: greenhouse, slug: twilio}
+  - {name: Okta, ats: greenhouse, slug: okta}
+  - {name: MongoDB, ats: greenhouse, slug: mongodb}
+  - {name: Elastic, ats: greenhouse, slug: elastic}
+  - {name: Datadog, ats: greenhouse, slug: datadog}
+  - {name: GitLab, ats: greenhouse, slug: gitlab}
+  - {name: Samsara, ats: greenhouse, slug: samsara}
+  - {name: Airbnb, ats: greenhouse, slug: airbnb}
+  - {name: Coinbase, ats: greenhouse, slug: coinbase}
+  - {name: New Relic, ats: greenhouse, slug: newrelic}
+  - {name: Zscaler, ats: greenhouse, slug: zscaler}
+  - {name: Pure Storage, ats: greenhouse, slug: purestorage}
+  - {name: Fivetran, ats: greenhouse, slug: fivetran}
+  - {name: Celonis, ats: greenhouse, slug: celonis}
+  - {name: Anthropic, ats: greenhouse, slug: anthropic}
+  - {name: Figma, ats: greenhouse, slug: figma}
+  - {name: Toast, ats: greenhouse, slug: toast}
+
+  # --- Lever ---
+  - {name: CRED, ats: lever, slug: cred}
+  - {name: Meesho, ats: lever, slug: meesho}
+  - {name: Zeta, ats: lever, slug: zeta}
+  - {name: Paytm, ats: lever, slug: paytm}
+  - {name: Hevo Data, ats: lever, slug: hevodata}
+  - {name: FamPay, ats: lever, slug: fampay}
+  - {name: Spotify, ats: lever, slug: spotify}
+
+  # --- Ashby ---
+  - {name: Sarvam AI, ats: ashby, slug: sarvam}
+  - {name: SigNoz, ats: ashby, slug: signoz}
+  - {name: Plane, ats: ashby, slug: plane}
+  - {name: SpotDraft, ats: ashby, slug: spotdraft}
+  - {name: Composio, ats: ashby, slug: composio}
+  - {name: Atlan, ats: ashby, slug: atlan}
+  - {name: OpenAI, ats: ashby, slug: openai}
+  - {name: ElevenLabs, ats: ashby, slug: elevenlabs}
+  - {name: Notion, ats: ashby, slug: notion}
+  - {name: Temporal, ats: ashby, slug: temporal}
+  - {name: Supabase, ats: ashby, slug: supabase}
+  - {name: PostHog, ats: ashby, slug: posthog}
+
+  # --- SmartRecruiters (India postings only) ---
+  - {name: Swiggy, ats: smartrecruiters, slug: Swiggy}
+  - {name: Freshworks, ats: smartrecruiters, slug: Freshworks}
+  - {name: Bosch, ats: smartrecruiters, slug: BoschGroup}
+  - {name: ServiceNow, ats: smartrecruiters, slug: ServiceNow}
+  - {name: Experian, ats: smartrecruiters, slug: Experian}
+  - {name: Western Digital, ats: smartrecruiters, slug: WesternDigital}

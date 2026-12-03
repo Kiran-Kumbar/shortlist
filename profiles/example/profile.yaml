@@ -1,0 +1,59 @@
+# Example person. Copy this folder to profiles/<your-name>/, edit, then run `jobagent profiles`.
+# Only real facts: the scorer judges fit from exactly what is written here.
+# Drop your resume next to this file as resume.pdf (optional for now).
+name: Priya Demo
+headline: Backend Engineer (Python)
+email: priya@example.com
+location: Pune, Maharashtra, India
+years_experience: 1
+resume_file: resume.pdf
+active: false            # set true to include this person in runs
+
+preferences:
+  titles_include: [software engineer, backend, python developer, sde, developer]
+  titles_strong: [backend, python]
+  titles_exclude: [android, ios, embedded]   # added on top of the built-in excludes (sales, intern, ...)
+  exclude_senior: true
+  max_years_gap: 1
+  preferred_cities: [Pune, Mumbai, Remote]
+  accept_global_remote: true
+  max_job_age_days: 21
+  min_rule_score: 45
+
+# What the apply helper types into application forms. Empty = you fill it on the form.
+apply:
+  phone: "+91 90000 00000"
+  linkedin: ""
+  github: ""
+  portfolio: ""
+  current_company: Example Tech
+  current_title: Software Engineer
+  city: Pune
+  notice_period: 30 days
+  current_ctc: ""
+  expected_ctc: ""
+  willing_to_relocate: "Yes"
+  how_heard: Company careers page
+
+skills:
+  backend: [Python, Django, FastAPI, REST APIs, Celery]
+  databases: [PostgreSQL, Redis, SQL]
+  devops: [Docker, AWS, Linux, Git]
+
+experience:
+  - company: Example Tech
+    title: Software Engineer
+    dates: Jun 2025 - Present
+    bullets:
+      - Built REST APIs in Django for an order system.
+
+projects:
+  - name: URL shortener
+    stack: [FastAPI, PostgreSQL, Redis, Docker]
+    bullets:
+      - Rate-limited URL shortener with analytics.
+
+education:
+  - degree: B.Tech Computer Science
+    school: Example University
+    year: 2025

@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}{{ j.title }} · {{ j.company }}{% endblock %}
+{% block head %}<style>
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:18px;align-items:start}
+.side{position:sticky;top:76px}
+.desc{white-space:pre-wrap;font-size:14px;line-height:1.6;max-height:70vh;overflow:auto}
+.hero{display:flex;gap:20px;align-items:center;margin:14px 0 22px}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0;font-size:14px}dt{color:var(--mute)}dd{margin:0}
+@media(max-width:860px){.grid{grid-template-columns:1fr}.side{position:static}}
+</style>{% endblock %}
+{% block body %}
+<a href="/?p={{ profile.slug }}&tab={{ 'new' if m.status == 'new' else 'approved' if m.status in ('approved','applying') else 'applied' if m.status in ('applied','interview','offer') else 'rejected' }}">‹ Back</a>
+<div class="hero">
+  <div class="ring big {{ 'hi' if m.score >= 75 else 'mid' if m.score >= 60 }}" style="--v:{{ m.score }}"><b>{{ m.score }}</b></div>
+  <div>
+    <h1 style="font-size:30px">{{ j.title }}</h1>
+    <p class="sub"><b style="color:var(--ink)">{{ j.company }}</b> · {{ j.location or "Location not stated" }}{% if j.salary %} · {{ j.salary }}{% endif %}</p>
+    <div style="margin-top:6px"><span class="pill acc">{{ m.status }}</span>
+      <span class="pill">{{ j.source }}</span>{% if j.posted_at %}<span class="pill">posted {{ j.posted_at.strftime("%d %b %Y") }}</span>{% endif %}
+      {% if not j.is_open %}<span class="pill bad">closed</span>{% endif %}</div>
+  </div>
+</div>
+<div class="grid">
+  <div class="stack">
+    <section class="card stack">
+      <h3>Why it fits</h3>
+      <dl><dt>Rule score</dt><dd>{{ m.rule_score }} / 100</dd>
+        {% if m.llm_score is not none %}<dt>AI score</dt><dd>{{ m.llm_score }} / 100 · {{ m.verdict }}</dd>{% endif %}
+        {% if m.min_years is not none %}<dt>Asks</dt><dd>{{ m.min_years }}+ years</dd>{% endif %}</dl>
+      {% for r in m.reasons %}<div>· {{ r }}</div>{% endfor %}
+      {% if m.matched_skills %}<div>{% for k in m.matched_skills %}<span class="pill ok">{{ k }}</span>{% endfor %}</div>{% endif %}
+      {% if m.missing_skills %}<div><span class="faint">Missing:</span> {% for k in m.missing_skills %}<span class="pill">{{ k }}</span>{% endfor %}</div>{% endif %}
+      {% if m.red_flags %}<div>{% for f in m.red_flags %}<span class="pill bad">{{ f }}</span>{% endfor %}</div>{% endif %}
+    </section>
+    <section class="card"><h3 style="margin-bottom:10px">Job description</h3><div class="desc">{{ j.description or "The board gave no description." }}</div></section>
+  </div>
+  <aside class="side stack">
+    <div class="card stack">
+      <div class="acts">
+        {% if m.status == "new" %}
+        <form method="post" action="/match/{{ m.id }}/status"><button class="primary" name="status" value="approved">Approve</button>
+          <button class="danger" name="status" value="rejected">Not for me</button></form>
+        {% elif m.status in ("approved", "applying") and apply_helper %}
+        <form method="post" action="/match/{{ m.id }}/apply"><button class="primary">Apply now</button></form>
+        {% endif %}
+        <a class="btn" href="{{ j.url }}" target="_blank" rel="noopener">Open post ↗</a>
+      </div>
+      {% if m.proof_path %}<a href="/match/{{ m.id }}/proof" target="_blank">See submission proof ↗</a>{% endif %}
+      {% if m.applied_at %}<div class="faint">Applied {{ m.applied_at.strftime("%d %b %Y, %H:%M") }} UTC</div>{% endif %}
+    </div>
+    <form class="card stack" method="post" action="/match/{{ m.id }}/status">
+      <label class="faint" for="st">Status</label>
+      <select id="st" name="status" style="width:100%">{% for st in statuses %}<option {% if st == m.status %}selected{% endif %}>{{ st }}</option>{% endfor %}</select>
+      <label class="faint" for="nt">Notes</label>
+      <textarea id="nt" name="notes" rows="4" style="width:100%" placeholder="Recruiter name, referral, follow-up date…">{{ m.notes }}</textarea>
+      <button class="primary" style="width:100%;justify-content:center">Save</button>
+    </form>
+    {% if events %}<div class="card stack"><h3>History</h3>{% for e in events %}<div class="faint">{{ e.created_at.strftime("%d %b %H:%M") }} · {{ e.message.split(": ", 1)[-1] }}</div>{% endfor %}</div>{% endif %}
+  </aside>
+</div>
+{% endblock %}

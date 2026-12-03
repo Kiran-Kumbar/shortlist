@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+{% macro ring(v) %}<div class="ring {{ 'hi' if v >= 75 else 'mid' if v >= 60 }}" style="--v:{{ v }}" title="Fit score {{ v }}/100"><b>{{ v }}</b></div>{% endmacro %}
+{% block head %}{% if run and run.running %}<meta http-equiv="refresh" content="8">{% endif %}<style>
+.live{display:flex;gap:16px;align-items:center;margin-top:20px;border-color:color-mix(in srgb,var(--acc) 35%,var(--line))}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--acc);flex:none;box-shadow:0 0 0 0 var(--glow);animation:pulse 1.6s infinite}
+@keyframes pulse{70%{box-shadow:0 0 0 10px transparent}100%{box-shadow:0 0 0 0 transparent}}
+.bar2{height:6px;border-radius:99px;background:var(--fill);overflow:hidden;margin-top:8px}.bar2 i{display:block;height:100%;background:var(--acc);border-radius:99px;transition:width .4s var(--ease)}
+.top{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}
+.tools{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.list>*+*{margin-top:10px}
+.job{display:flex;gap:18px;align-items:flex-start;padding:18px 20px}
+.job .main{flex:1;min-width:0}
+.job .t{font-size:17px;font-weight:600;color:var(--ink);letter-spacing:-.02em}.job .t:hover{color:var(--acc);text-decoration:none}
+.job .co{margin-top:2px}.job .why{margin-top:8px;font-size:13px;color:var(--mute)}
+.job .act{display:flex;flex-direction:column;gap:6px;align-items:stretch;min-width:118px}
+.job .act form{display:contents}
+.banner{display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:14px;
+  background:color-mix(in srgb,var(--acc) 9%,var(--card))}
+@media(max-width:700px){.job{flex-wrap:wrap}.job .act{flex-direction:row;min-width:0;width:100%}.job .act>*{flex:1}}
+</style>{% endblock %}
+{% block body %}
+<div class="top">
+  <div>
+    <h1>{{ {"new": "To review", "approved": "Approved", "applied": "Applied", "rejected": "Rejected"}[tab] }}</h1>
+    <p class="sub" style="font-size:14px">{{ {"new": "Fresh matches. Approve the ones you want.", "approved": "You said yes; not sent yet. Apply fills the form, you press Submit.", "applied": "Sent. Proof screenshot and date saved. Update when they reply.", "rejected": "Dropped by you, the AI, or closed by the company."}[tab] }}</p>
+    <p class="sub">{{ profile.name }} · {{ profile.data.get("headline", "") }} · {{ profile.data.get("years_experience") }} yrs</p>
+  </div>
+</div>
+
+{% if run and run.running %}
+<div class="card live" role="status">
+  <span class="dot" aria-hidden="true"></span>
+  <div style="flex:1;min-width:0">
+    <h3>Applying now · {{ run.index }} of {{ run.total }}</h3>
+    {% if run.current %}<div class="mute" style="font-size:14px">Chrome is open on <b style="color:var(--ink)">{{ run.current.company }} – {{ run.current.title }}</b>. Fill the orange fields and press Submit, or close the tab to skip.</div>{% endif %}
+    <div class="bar2"><i style="width:{{ (100 * (run.index - 1) / run.total) | round if run.total else 0 }}%"></i></div>
+    <div class="faint" style="margin-top:6px">So far: {{ run.results.applied }} applied · {{ run.results.skipped }} skipped{% if run.results.closed %} · {{ run.results.closed }} closed posts{% endif %}{% if run.results.error %} · {{ run.results.error }} errors{% endif %} · this page refreshes itself</div>
+  </div>
+</div>
+{% elif run and run.finished %}
+<p class="faint" style="margin-top:14px">Last apply run finished {{ run.finished[:16].replace("T", " ") }} UTC: {{ run.results.applied }} applied, {{ run.results.skipped }} skipped{% if run.results.timeout %}, {{ run.results.timeout }} timed out{% endif %}{% if run.results.closed %}, {{ run.results.closed }} closed posts{% endif %}.</p>
+{% endif %}
+
+<div class="stats">
+  <div class="card stat"><div class="k">To review</div><div class="v">{{ tab_counts.new }}</div></div>
+  <div class="card stat"><div class="k">Approved</div><div class="v">{{ tab_counts.approved }}</div></div>
+  <div class="card stat"><div class="k">Applied</div><div class="v">{{ stats.applied }}</div></div>
+  <div class="card stat"><div class="k">Interviews</div><div class="v">{{ stats.interview }}</div></div>
+</div>
+
+<div class="tools">
+  <nav class="seg" aria-label="Status">
+    {% for t, label in [("new","To review"),("approved","Approved"),("applied","Applied"),("rejected","Rejected")] %}
+    <a class="{{ 'on' if tab == t }}" href="/?p={{ profile.slug }}&tab={{ t }}">{{ label }}<span class="n">{{ tab_counts[t] }}</span></a>
+    {% endfor %}
+  </nav>
+  <form method="get" style="display:flex;gap:8px;align-items:center">
+    <input type="hidden" name="p" value="{{ profile.slug }}"><input type="hidden" name="tab" value="{{ tab }}">
+    <label class="faint" for="ms">Min score</label>
+    <input id="ms" type="number" name="min_score" value="{{ min_score }}" min="0" max="100" style="width:72px">
+    <button class="small">Apply filter</button>
+  </form>
+</div>
+
+{% if tab == "approved" and rows and apply_helper and not (run and run.running) %}
+<div class="card banner">
+  <div><h3>Ready to apply</h3><div class="mute" style="font-size:14px">Opens each form in Chrome on this PC and fills it in. You check it and press Submit.</div></div>
+  <form method="post" action="/apply-all"><input type="hidden" name="p" value="{{ profile.slug }}"><button class="primary large">Apply to all {{ tab_counts.approved }}</button></form>
+</div>
+{% endif %}
+
+{% if not rows %}
+<div class="card" style="text-align:center;padding:48px 20px">
+  <h3>Nothing here</h3>
+  <p class="mute">{% if tab == "new" %}All caught up. New jobs arrive with the next <code>jobagent run</code>.{% elif tab == "approved" %}Approve jobs from To review and they land here, ready to apply.{% else %}Nothing yet.{% endif %}</p>
+</div>
+{% else %}
+<p class="faint">{{ total }} job{{ 's' if total != 1 }}{% if total > rows|length %}, top {{ rows|length }} shown{% endif %} · best fit first</p>
+<div class="list">
+{% for m in rows %}{% set j = m.job %}
+<article class="card job">
+  {{ ring(m.score) }}
+  <div class="main">
+    <a class="t" href="/match/{{ m.id }}">{{ j.title }}</a>
+    <div class="co"><b>{{ j.company }}</b> <span class="mute">· {{ j.location or "Location not stated" }}</span></div>
+    <div style="margin-top:6px">
+      {% if m.llm_score is not none %}<span class="pill {{ 'ok' if m.verdict == 'apply' else 'warn' if m.verdict == 'maybe' else 'bad' }}">AI: {{ m.verdict }}</span>{% else %}<span class="pill">rule score</span>{% endif %}
+      {% if m.min_years is not none %}<span class="pill">{{ m.min_years }}+ yrs</span>{% endif %}
+      {% if j.posted_at %}<span class="pill">{{ j.posted_at.strftime("%d %b") }}</span>{% endif %}
+      {% if j.salary %}<span class="pill ok">{{ j.salary }}</span>{% endif %}
+      {% for f in m.red_flags[:2] %}<span class="pill bad">{{ f }}</span>{% endfor %}
+      {% if m.status == "applying" %}<span class="pill acc">open in Chrome now</span>
+      {% elif m.status == "approved" %}<span class="pill warn">pending</span>
+      {% elif m.status != "new" %}<span class="pill acc">{{ m.status }}</span>{% endif %}
+      {% if m.applied_at %}<span class="pill ok">applied {{ m.applied_at.strftime("%d %b") }}</span>{% endif %}
+    </div>
+    {% if m.reasons %}<div class="why">{{ m.reasons[:2] | join(" · ") }}</div>{% endif %}
+  </div>
+  <div class="act">
+    {% if m.status == "new" %}
+      <form method="post" action="/match/{{ m.id }}/status"><input type="hidden" name="back" value="queue">
+        <button class="primary" name="status" value="approved">Approve</button>
+        <button class="danger" name="status" value="rejected">Not for me</button></form>
+    {% elif m.status in ("approved", "applying") %}
+      {% if apply_helper and not (run and run.running) %}<form method="post" action="/match/{{ m.id }}/apply"><button class="primary">Apply now</button></form>{% endif %}
+      <a class="btn small" href="{{ j.url }}" target="_blank" rel="noopener">Open post ↗</a>
+      <form method="post" action="/match/{{ m.id }}/status"><input type="hidden" name="back" value="queue">
+        <button class="small good" name="status" value="applied">Mark applied</button>
+        <button class="small danger" name="status" value="rejected">Drop</button></form>
+    {% elif m.status in ("applied", "interview", "offer") %}
+      <form method="post" action="/match/{{ m.id }}/status"><input type="hidden" name="back" value="queue">
+        {% if m.status == "applied" %}<button class="small good" name="status" value="interview">Got interview</button>{% endif %}
+        {% if m.status == "interview" %}<button class="small good" name="status" value="offer">Got offer</button>{% endif %}
+        <button class="small danger" name="status" value="rejected">Rejected</button></form>
+      {% if m.proof_path %}<a class="btn small" href="/match/{{ m.id }}/proof" target="_blank">Proof</a>{% endif %}
+    {% else %}
+      <form method="post" action="/match/{{ m.id }}/status"><input type="hidden" name="back" value="queue">
+        <button class="small" name="status" value="new">Restore</button></form>
+    {% endif %}
+  </div>
+</article>
+{% endfor %}
+</div>
+{% endif %}
+{% endblock %}

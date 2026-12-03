@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Activity · Shortlist{% endblock %}
+{% block head %}<style>
+.ev{display:flex;gap:14px;padding:12px 0;border-bottom:1px solid var(--line);align-items:baseline}.ev:last-child{border:0}
+.ev time{width:96px;flex:none;color:var(--faint);font-size:13px;font-variant-numeric:tabular-nums}
+.ev .k{width:76px;flex:none}
+</style>{% endblock %}
+{% block body %}
+<h1>Activity</h1>
+<p class="sub">Every run, approval, application and error. Times in UTC.</p>
+<div class="card" style="margin-top:22px;padding:6px 22px">
+{% for e in events %}
+  <div class="ev"><time>{{ e.created_at.strftime("%d %b %H:%M") }}</time>
+    <span class="k"><span class="pill {{ 'bad' if e.kind == 'error' else 'ok' if e.kind == 'applied' else 'acc' if e.kind in ('find','score') else '' }}">{{ e.kind }}</span></span>
+    <span>{% if e.match_id %}<a href="/match/{{ e.match_id }}">{{ e.message }}</a>{% else %}{{ e.message }}{% endif %}</span></div>
+{% else %}<p class="mute">No activity yet.</p>{% endfor %}
+</div>
+{% endblock %}

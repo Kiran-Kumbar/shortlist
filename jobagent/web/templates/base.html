@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>{% block title %}Shortlist{% endblock %}</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%230071e3'/><path d='M9 16.5l4.5 4.5L23 11' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>">
+<style>
+/* Apple HIG system (same rules as the certificate app): 4/8pt spacing, 10px controls, 14px cards,
+   one primary action per view, 44px touch targets on touch screens, ease-apple motion, reduced motion respected. */
+:root{
+  --bg:#f5f5f7;--card:#fff;--ink:#1d1d1f;--mute:#6e6e73;--faint:#86868b;--line:rgba(0,0,0,.08);--fill:rgba(118,118,128,.12);
+  --acc:#0071e3;--acc-2:#2997ff;--acc-ink:#fff;--glow:rgba(0,113,227,.28);
+  --ok:#248a3d;--ok-bg:rgba(52,199,89,.14);--warn:#c45c00;--warn-bg:rgba(255,159,10,.16);--bad:#d70015;--bad-bg:rgba(255,59,48,.12);
+  --shadow:0 1px 2px rgba(0,0,0,.04),0 8px 24px -12px rgba(0,0,0,.10);--glass:rgba(255,255,255,.72);--card-glass:rgba(255,255,255,.82);
+  --r-card:14px;--r-ctl:10px;--ease:cubic-bezier(.32,.72,0,1);--thumb:#cdd3dd
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#000;--card:#1c1c1e;--ink:#f5f5f7;--mute:#98989d;--faint:#8e8e93;--line:rgba(255,255,255,.09);--fill:rgba(118,118,128,.24);
+  --acc:#0a84ff;--acc-2:#409cff;--glow:rgba(10,132,255,.35);--ok:#30d158;--ok-bg:rgba(48,209,88,.16);--warn:#ff9f0a;--warn-bg:rgba(255,159,10,.16);
+  --bad:#ff453a;--bad-bg:rgba(255,69,58,.16);--shadow:inset 0 1px 0 rgba(255,255,255,.05),0 10px 30px -14px rgba(0,0,0,.7);
+  --glass:rgba(22,22,24,.72);--card-glass:rgba(28,28,30,.82);--thumb:#3a3a3c}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;text-rendering:optimizeLegibility}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.47 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI Variable Text","Segoe UI",Inter,Roboto,sans-serif;
+  -webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;letter-spacing:-.01em}
+::selection{background:color-mix(in srgb,var(--acc) 22%,transparent)}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px;border-radius:6px}
+::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--thumb);border-radius:99px;border:2px solid transparent;background-clip:padding-box}
+a{color:var(--acc);text-decoration:none}a:hover{text-decoration:underline}
+h1,h2,h3{letter-spacing:-.025em;margin:0}h1{font-size:34px;font-weight:700;line-height:1.12}h2{font-size:22px;font-weight:650}h3{font-size:17px;font-weight:600}
+code{font:13px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--fill);padding:1px 6px;border-radius:6px}
+pre{font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--fill);padding:12px 14px;border-radius:var(--r-ctl);overflow:auto}
+
+/* top bar */
+.bar{position:sticky;top:0;z-index:10;background:var(--glass);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);border-bottom:1px solid var(--line)}
+.bar-in{max-width:1080px;margin:0 auto;padding:0 16px;height:56px;display:flex;align-items:center;gap:20px}
+.brand{display:flex;align-items:center;gap:8px;font-weight:650;font-size:17px;color:var(--ink)}.brand:hover{text-decoration:none}
+.logo{width:26px;height:26px;border-radius:7px;background:linear-gradient(180deg,var(--acc-2),var(--acc));display:grid;place-items:center;box-shadow:0 4px 12px -4px var(--glow)}
+.nav{display:flex;gap:2px}.nav a{color:var(--mute);padding:6px 12px;border-radius:8px;font-size:14px;font-weight:500;transition:color .15s,background-color .15s}
+.nav a:hover{text-decoration:none;color:var(--ink);background:var(--fill)}.nav a.on{color:var(--ink);background:var(--fill)}
+.who{margin-left:auto}
+
+main{max-width:1080px;margin:0 auto;padding:32px 16px 80px;animation:page-in .5s var(--ease) backwards}
+@keyframes page-in{from{opacity:0;transform:translateY(10px) scale(.99);filter:blur(6px)}to{opacity:1;transform:none;filter:none}}
+@keyframes pop{from{opacity:0;transform:scale(.97) translateY(6px)}to{opacity:1;transform:none}}
+.sub{color:var(--mute);margin:6px 0 0}
+
+/* controls: small 30 / default 36 / large 44 high; 44 minimum on touch screens */
+button,.btn{font:inherit;font-size:14px;font-weight:500;border:1px solid var(--line);border-radius:var(--r-ctl);height:36px;padding:0 14px;cursor:pointer;
+  background:var(--card);color:var(--ink);display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;text-decoration:none;
+  user-select:none;transition:background-color .15s,box-shadow .15s,filter .15s,transform .15s var(--ease)}
+button:hover,.btn:hover{background:var(--fill);text-decoration:none}button:active,.btn:active{transform:scale(.98)}
+.primary{background:linear-gradient(180deg,var(--acc-2),var(--acc));color:var(--acc-ink);border-color:transparent;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.15),0 6px 18px -8px var(--glow)}
+.primary:hover{background:linear-gradient(180deg,var(--acc-2),var(--acc));filter:brightness(1.08);box-shadow:inset 0 0 0 1px rgba(255,255,255,.15),0 10px 28px -8px var(--glow)}
+.good{background:var(--ok-bg);color:var(--ok);border-color:transparent}.good:hover{background:var(--ok-bg);filter:brightness(.97)}
+.danger{background:transparent;color:var(--bad);border-color:transparent}.danger:hover{background:var(--bad-bg)}
+.small{height:30px;padding:0 11px;font-size:13px}.large{height:44px;padding:0 20px;font-size:15px}
+select,input,textarea{font:inherit;font-size:14px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:var(--r-ctl);padding:0 10px;height:36px}
+textarea{height:auto;padding:8px 10px}
+select:focus,input:focus,textarea:focus{outline:none;border-color:var(--acc);box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 22%,transparent)}
+@media (pointer:coarse){button,.btn,select,input{min-height:44px}.small{min-height:40px}}
+
+/* segmented control */
+.seg{display:inline-flex;background:var(--fill);border-radius:var(--r-ctl);padding:2px;gap:2px;flex-wrap:wrap}
+.seg a{padding:0 14px;height:32px;display:inline-flex;align-items:center;border-radius:8px;color:var(--ink);font-size:14px;font-weight:500;transition:background-color .2s var(--ease)}
+.seg a:hover{text-decoration:none}.seg a.on{background:var(--card);box-shadow:0 1px 3px rgba(0,0,0,.12),0 0 0 .5px rgba(0,0,0,.04)}
+.seg .n{color:var(--faint);font-weight:400;margin-left:6px;font-variant-numeric:tabular-nums}
+
+/* frosted card */
+.card{background:var(--card-glass);backdrop-filter:blur(20px) saturate(1.5);-webkit-backdrop-filter:blur(20px) saturate(1.5);
+  border-radius:var(--r-card);box-shadow:var(--shadow);border:1px solid var(--line);padding:20px 24px}
+.list .card,.stats .card{animation:pop .35s var(--ease) backwards}
+.list .card:nth-child(2){animation-delay:.03s}.list .card:nth-child(3){animation-delay:.06s}.list .card:nth-child(n+4){animation-delay:.09s}
+.stack>*+*{margin-top:12px}
+.mute{color:var(--mute)}.faint{color:var(--faint);font-size:13px}
+.pill{display:inline-flex;align-items:center;height:22px;font-size:12px;font-weight:500;padding:0 9px;border-radius:99px;background:var(--fill);color:var(--mute);margin:2px 4px 2px 0}
+.pill.ok{background:var(--ok-bg);color:var(--ok)}.pill.bad{background:var(--bad-bg);color:var(--bad)}.pill.warn{background:var(--warn-bg);color:var(--warn)}
+.pill.acc{background:color-mix(in srgb,var(--acc) 14%,transparent);color:var(--acc)}
+
+/* score ring */
+.ring{--v:0;--c:var(--faint);width:52px;height:52px;border-radius:50%;flex:none;display:grid;place-items:center;
+  background:conic-gradient(var(--c) calc(var(--v)*1%),var(--fill) 0)}
+.ring b{width:42px;height:42px;border-radius:50%;background:var(--card);display:grid;place-items:center;font-size:16px;font-weight:650;font-variant-numeric:tabular-nums}
+.ring.hi{--c:var(--ok)}.ring.mid{--c:var(--warn)}
+.ring.big{width:88px;height:88px}.ring.big b{width:74px;height:74px;font-size:28px}
+
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:20;max-width:min(560px,calc(100% - 32px));
+  background:color-mix(in srgb,var(--ink) 92%,transparent);color:var(--bg);backdrop-filter:blur(12px);padding:12px 18px;border-radius:12px;font-size:14px;
+  box-shadow:0 12px 32px -10px rgba(0,0,0,.35);animation:toast 5s var(--ease) forwards}
+@keyframes toast{0%{opacity:0;transform:translate(-50%,12px)}6%,88%{opacity:1;transform:translate(-50%,0)}100%{opacity:0;transform:translate(-50%,8px);visibility:hidden}}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:24px 0}
+.stat{padding:16px 20px}.stat .k{font-size:13px;color:var(--mute);font-weight:500}.stat .v{font-size:30px;font-weight:650;letter-spacing:-.03em;font-variant-numeric:tabular-nums;margin-top:2px}
+.nav a{white-space:nowrap}
+@media(max-width:700px){.stats{grid-template-columns:repeat(2,1fr)}h1{font-size:28px}
+  .bar-in{height:auto;flex-wrap:wrap;gap:6px 10px;padding:8px 16px}.who{order:2}.who select{max-width:160px}
+  .nav{order:3;width:100%;overflow-x:auto;margin:0 -4px}.nav a{padding:8px 10px}main{padding-top:24px}}
+@media (prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+</style>
+{% block head %}{% endblock %}
+</head>
+<body>
+<header class="bar"><div class="bar-in">
+  <a class="brand" href="/?p={{ profile.slug if profile else '' }}">
+    <span class="logo"><svg width="15" height="15" viewBox="0 0 32 32" aria-hidden="true"><path d="M7 16.5l5.5 5.5L25 10" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+    Shortlist
+  </a>
+  {% set here = request.url.path %}
+  <nav class="nav">
+    <a class="{{ 'on' if here == '/' or here.startswith('/match') }}" href="/?p={{ profile.slug if profile else '' }}">Jobs</a>
+    <a class="{{ 'on' if here == '/activity' }}" href="/activity?p={{ profile.slug if profile else '' }}">Activity</a>
+    <a class="{{ 'on' if here == '/how' }}" href="/how?p={{ profile.slug if profile else '' }}">How it works</a>
+  </nav>
+  {% if profiles|length == 1 %}<span class="who mute" style="font-size:14px;font-weight:500">{{ profiles[0].name }}</span>
+  {% elif profiles %}
+  <form class="who" method="get" action="/"><select name="p" onchange="this.form.submit()" aria-label="Person">
+    {% for pr in profiles %}<option value="{{ pr.slug }}" {% if profile and pr.id == profile.id %}selected{% endif %}>{{ pr.name }}</option>{% endfor %}
+  </select></form>
+  {% endif %}
+</div></header>
+<main>
+{% if request.query_params.get('msg') %}<div class="toast" role="status">{{ request.query_params.get('msg') }}</div>{% endif %}
+{% block body %}{% endblock %}
+</main>
+</body>
+</html>
