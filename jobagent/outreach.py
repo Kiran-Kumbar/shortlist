@@ -98,7 +98,7 @@ def compose(p: dict, m: Match) -> tuple[str, str]:
     if exp.get("company"):
         me += f", currently at {exp['company']}"
     lines = ["Hello Hiring Team,", "",
-             f"I saw the {j.title} opening at {j.company} and would like to apply. {me}."]
+             f"I saw the {j.title} opening at {j.company} and would like to apply. {me.rstrip('.')}."]
     if skills:
         lst = skills[0] if len(skills) == 1 else ", ".join(skills[:-1]) + " and " + skills[-1]
         lines.append(f"I work hands-on with {lst}, which this role asks for.")

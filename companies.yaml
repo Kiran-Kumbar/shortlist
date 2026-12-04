@@ -36,16 +36,16 @@ companies:
   # --- Lever ---
   - {name: CRED, ats: lever, slug: cred}
   - {name: Meesho, ats: lever, slug: meesho}
-  - {name: Zeta, ats: lever, slug: zeta}
+  - {name: Zeta, ats: lever, slug: zeta, email: careers@zeta.tech}
   - {name: Paytm, ats: lever, slug: paytm}
-  - {name: Hevo Data, ats: lever, slug: hevodata}
+  - {name: Hevo Data, ats: lever, slug: hevodata, email: careers@hevodata.com}
   - {name: FamPay, ats: lever, slug: fampay}
   - {name: Spotify, ats: lever, slug: spotify}
 
   # --- Ashby ---
   - {name: Sarvam AI, ats: ashby, slug: sarvam}
   - {name: SigNoz, ats: ashby, slug: signoz}
-  - {name: Plane, ats: ashby, slug: plane}
+  - {name: Plane, ats: ashby, slug: plane, email: careers@plane.so}
   - {name: SpotDraft, ats: ashby, slug: spotdraft}
   - {name: Composio, ats: ashby, slug: composio}
   - {name: Atlan, ats: ashby, slug: atlan}
