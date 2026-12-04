@@ -53,6 +53,21 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0;font-size:1
       {% if missing %}<p class="faint" style="margin:10px 0 0">Not in your profile, you answer: {{ missing | join(", ") }}.</p>{% endif %}
     </section>
 
+    <section class="card" id="answers">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+        <h3>Form answers</h3>
+        <a class="btn small" href="/answers?p={{ profile.slug }}">Edit answers</a>
+      </div>
+      <p class="faint" style="margin:4px 0 6px">Filled in for {{ j.company }}. Read once, tap Copy, paste.</p>
+      {% if answers | length > 6 %}<input type="search" placeholder="Find a question…" aria-label="Find a question" style="width:100%;margin:4px 0 6px"
+        oninput="const q=this.value.toLowerCase();document.querySelectorAll('#answers .kv').forEach(r=>r.hidden=!r.textContent.toLowerCase().includes(q))">{% endif %}
+      {% for aid, q, v in answers %}
+      <div class="kv {{ 'long' if v|length > 90 }}"><div><div class="k">{{ q }}</div>
+        {% if v %}<div class="v" style="white-space:pre-wrap">{{ v }}</div>{% else %}<div class="v faint"><a href="/answers?p={{ profile.slug }}#a{{ aid }}">Empty, write it once</a></div>{% endif %}</div>
+        {% if v %}<button class="small" type="button" data-copy="{{ v }}">Copy</button>{% endif %}</div>
+      {% endfor %}
+    </section>
+
     <section class="card"><h3 style="margin-bottom:10px">Job description</h3><div class="desc">{{ j.description or "The board gave no description." }}</div></section>
   </div>
 
@@ -110,18 +125,4 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0;font-size:1
     {% if events %}<div class="card stack"><h3>History</h3>{% for e in events %}<div class="faint">{{ e.created_at.strftime("%d %b %H:%M") }} · {{ e.message.split(": ", 1)[-1] }}</div>{% endfor %}</div>{% endif %}
   </aside>
 </div>
-<script>
-document.addEventListener("click", async (ev) => {
-  const b = ev.target.closest("[data-copy]");
-  if (!b) return;
-  const text = b.dataset.copy;
-  try { await navigator.clipboard.writeText(text); }
-  catch (e) {
-    const t = document.createElement("textarea"); t.value = text; document.body.appendChild(t);
-    t.select(); document.execCommand("copy"); t.remove();
-  }
-  const was = b.textContent; b.textContent = "Copied ✓"; b.classList.add("good");
-  setTimeout(() => { b.textContent = was; b.classList.remove("good"); }, 1400);
-});
-</script>
 {% endblock %}

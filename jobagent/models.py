@@ -129,3 +129,18 @@ class Outreach(Base):
 
     profile: Mapped[Profile] = relationship()
     match: Mapped[Match | None] = relationship()
+
+
+class Answer(Base):
+    """A saved answer to a question application forms ask. {company}, {role}, {skills}, {city} fill in per job."""
+
+    __tablename__ = "answers"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    profile_id: Mapped[int] = mapped_column(ForeignKey("profiles.id"), index=True)
+    question: Mapped[str] = mapped_column(String(300))
+    answer: Mapped[str] = mapped_column(Text, default="")
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+    profile: Mapped[Profile] = relationship()

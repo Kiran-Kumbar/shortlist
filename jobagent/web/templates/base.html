@@ -112,6 +112,7 @@ select:focus,input:focus,textarea:focus{outline:none;border-color:var(--acc);box
   <nav class="nav">
     <a class="{{ 'on' if here == '/' or here.startswith('/match') }}" href="/?p={{ profile.slug if profile else '' }}">Jobs</a>
     <a class="{{ 'on' if here == '/emails' }}" href="/emails?p={{ profile.slug if profile else '' }}">Emails</a>
+    <a class="{{ 'on' if here == '/answers' }}" href="/answers?p={{ profile.slug if profile else '' }}">Answers</a>
     <a class="{{ 'on' if here == '/activity' }}" href="/activity?p={{ profile.slug if profile else '' }}">Activity</a>
     <a class="{{ 'on' if here == '/how' }}" href="/how?p={{ profile.slug if profile else '' }}">How it works</a>
   </nav>
@@ -127,5 +128,19 @@ select:focus,input:focus,textarea:focus{outline:none;border-color:var(--acc);box
 {% if request.query_params.get('msg') %}<div class="toast" role="status">{{ request.query_params.get('msg') }}</div>{% endif %}
 {% block body %}{% endblock %}
 </main>
+<script>
+document.addEventListener("click", async (ev) => {
+  const b = ev.target.closest("[data-copy]");
+  if (!b) return;
+  const text = b.dataset.copy;
+  try { await navigator.clipboard.writeText(text); }
+  catch (e) {
+    const t = document.createElement("textarea"); t.value = text; document.body.appendChild(t);
+    t.select(); document.execCommand("copy"); t.remove();
+  }
+  const was = b.textContent; b.textContent = "Copied ✓"; b.classList.add("good");
+  setTimeout(() => { b.textContent = was; b.classList.remove("good"); }, 1400);
+});
+</script>
 </body>
 </html>

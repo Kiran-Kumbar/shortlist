@@ -15,11 +15,12 @@ from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import func, select
 
+from .. import answers as ans
 from .. import outreach as mail
 from ..config import ROOT, get_settings
 from ..db import init_db, new_session
 from ..details import details
-from ..models import STATUSES, Event, Match, Outreach, Profile, utcnow
+from ..models import STATUSES, Answer, Event, Match, Outreach, Profile, utcnow
 
 HERE = Path(__file__).parent
 templates = Jinja2Templates(directory=HERE / "templates")
@@ -138,7 +139,8 @@ def detail(request: Request, mid: int, s=Depends(db)):
     found = [e for e in mail.find_emails(m.job.description or "") if e not in {o.to_email for o in emails}]
     return templates.TemplateResponse(request, "detail.html", _ctx(
         request, s, m.profile, m=m, j=m.job, events=events, rows=rows, missing=missing, emails=emails, found=found,
-        has_resume=bool(m.profile.data.get("_resume_path"))))
+        has_resume=bool(m.profile.data.get("_resume_path")),
+        answers=[(a.id, ans.fill(a.question, m), ans.fill(a.answer, m)) for a in ans.ensure(s, m.profile)]))
 
 
 @app.post("/match/{mid}/status")
@@ -248,6 +250,54 @@ def email_skip(oid: int, back: str = Form("draft"), s=Depends(db)):
     o.status = "skipped"
     s.commit()
     return _back(o, back, f"Skipped {o.to_email}. It will not be emailed.")
+
+
+# ---------- form answers ------------------------------------------------------------------------
+
+def _clean(text: str) -> str:
+    return "\n".join(line.rstrip() for line in text.splitlines()).strip()
+
+
+@app.get("/answers", response_class=HTMLResponse)
+def answers(request: Request, p: str | None = None, s=Depends(db)):
+    prof = _profile(s, p)
+    if prof is None:
+        return templates.TemplateResponse(request, "empty.html", _ctx(request, s, None))
+    return templates.TemplateResponse(request, "answers.html", _ctx(
+        request, s, prof, rows=ans.ensure(s, prof), placeholders=ans.PLACEHOLDERS))
+
+
+@app.post("/answers/add")
+def answer_add(p: str = Form(...), question: str = Form(...), answer: str = Form(""), s=Depends(db)):
+    prof = _profile(s, p)
+    if not prof or not question.strip():
+        raise HTTPException(400)
+    last = max([a.position for a in ans.ensure(s, prof)] or [0])
+    s.add(Answer(profile_id=prof.id, question=question.strip()[:300],
+                 answer=_clean(answer), position=last + 10))
+    s.commit()
+    return RedirectResponse(f"/answers?p={prof.slug}&msg={quote('Question added')}#end", status_code=303)
+
+
+@app.post("/answer/{aid}")
+def answer_save(aid: int, question: str = Form(...), answer: str = Form(""), s=Depends(db)):
+    a = s.get(Answer, aid)
+    if not a or not question.strip():
+        raise HTTPException(400)
+    a.question, a.answer = question.strip()[:300], _clean(answer)
+    s.commit()
+    return RedirectResponse(f"/answers?p={a.profile.slug}&msg={quote('Saved')}#a{aid}", status_code=303)
+
+
+@app.post("/answer/{aid}/delete")
+def answer_delete(aid: int, s=Depends(db)):
+    a = s.get(Answer, aid)
+    if not a:
+        raise HTTPException(404)
+    slug = a.profile.slug
+    s.delete(a)
+    s.commit()
+    return RedirectResponse(f"/answers?p={slug}&msg={quote('Question removed')}", status_code=303)
 
 
 @app.get("/how", response_class=HTMLResponse)

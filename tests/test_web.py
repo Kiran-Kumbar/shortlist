@@ -110,3 +110,25 @@ def test_login_page_and_sessions(client, monkeypatch, tmp_path):
     assert client.get("/", follow_redirects=False).status_code == 303
     assert TestClient(web.app).get("/health", auth=("admin", "changed")).json()["ok"]
 
+
+
+def test_form_answers_saved_once_and_filled_per_job(client):
+    page = client.get("/answers?p=me").text
+    assert "Form answers" in page and "What excites you about {company}?" in page
+    job = client.get("/match/1").text
+    assert "What excites you about Acme?" in job and "{company}" not in job.split("Form answers")[1].split("Job description")[0]
+    assert "Empty, write it once" in job  # CTC is not in the profile, nothing invented
+    # edit an answer, keep line breaks, and it is never regenerated
+    import re
+    aid = re.search(r'id="a(\d+)"[^>]*>\s*<input name="question" value="Expected fixed CTC"', page).group(1)
+    r = client.post(f"/answer/{aid}", data={"question": "Expected fixed CTC", "answer": "12 LPA\r\nNegotiable  "},
+                    follow_redirects=False)
+    assert r.status_code == 303 and f"#a{aid}" in r.headers["location"]
+    job = client.get("/match/1").text
+    assert 'data-copy="12 LPA\nNegotiable"' in job
+    client.post("/answers/add", data={"p": "me", "question": "Why {company}?", "answer": "I like {company}'s {role} work."})
+    job = client.get("/match/1").text
+    assert "Why Acme?" in job and "I like Acme&#39;s Full Stack Engineer work." in job
+    assert client.post(f"/answer/{aid}/delete").status_code == 200
+    assert "Expected fixed CTC" not in client.get("/answers?p=me").text
+    assert client.post("/answers/add", data={"p": "me", "question": " "}).status_code == 400

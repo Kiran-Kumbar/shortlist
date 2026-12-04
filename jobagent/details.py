@@ -18,7 +18,7 @@ def intro(p: dict) -> str:
     years = p.get("years_experience")
     first = f"{head} with {years} years of experience" if head and years is not None else head
     if exp.get("company"):
-        first += f" at {exp['company']}"
+        first += f" at {exp['company'].rstrip('.')}"
     bullets = [b.strip().rstrip(".") for b in (exp.get("bullets") or [])[:2]]
     return ". ".join([first, *bullets]).strip(". ") + "."
 

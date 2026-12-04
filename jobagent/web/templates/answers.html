@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Answers · Shortlist{% endblock %}
+{% block head %}<style>
+.list>*+*{margin-top:10px}
+.ans input[name=question]{width:100%;font-weight:600}
+.ans textarea{width:100%;font-size:14px;line-height:1.5;margin-top:8px}
+.ans .acts{display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;align-items:center;margin-top:8px}
+.ans.empty{border-color:var(--warn-bg);box-shadow:inset 3px 0 0 var(--warn, #c77700)}
+.tip code{font-size:12px}
+</style>{% endblock %}
+{% block body %}
+<h1>Form answers</h1>
+<p class="sub" style="font-size:14px">Answers for the extra questions on application forms. Edit them once here. Every job page shows them filled in for that company, with a Copy button.</p>
+<div class="card tip" style="margin:16px 0;font-size:14px">
+  These words change per job: {% for ph in placeholders %}<code>{{ ph }}</code>{{ ", " if not loop.last }}{% endfor %}
+  (<code>{skills}</code> = the job's skills you have). Only write what is true.
+</div>
+{% set empty = rows | selectattr("answer", "equalto", "") | list %}
+{% if empty %}<p class="mute" style="font-size:14px">{{ empty | length }} still empty, marked in orange: {{ empty | map(attribute="question") | join(", ") }}.</p>{% endif %}
+<div class="list">
+{% for a in rows %}
+<form class="card ans {{ 'empty' if not a.answer }}" id="a{{ a.id }}" method="post" action="/answer/{{ a.id }}">
+  <input name="question" value="{{ a.question }}" required maxlength="300" aria-label="Question">
+  <textarea name="answer" rows="{{ [3, (a.answer | length // 70) + 2] | max }}" placeholder="Your answer" aria-label="Answer">{{ a.answer }}</textarea>
+  <div class="acts">
+    <span class="faint">{{ a.answer | length }} characters</span>
+    <span style="display:flex;gap:8px">
+      <button class="small danger" formaction="/answer/{{ a.id }}/delete" formnovalidate onclick="return confirm('Remove this question?')">Remove</button>
+      <button class="small primary">Save</button>
+    </span>
+  </div>
+</form>
+{% endfor %}
+</div>
+<form class="card ans" id="end" method="post" action="/answers/add" style="margin-top:18px">
+  <h3 style="margin-bottom:8px">Add a question</h3>
+  <input type="hidden" name="p" value="{{ profile.slug }}">
+  <input name="question" required maxlength="300" placeholder="e.g. Why should we hire you?" aria-label="New question">
+  <textarea name="answer" rows="4" placeholder="Your answer (can use {company}, {role}…)" aria-label="New answer"></textarea>
+  <div class="acts"><span></span><button class="small primary">Add</button></div>
+</form>
+{% endblock %}
