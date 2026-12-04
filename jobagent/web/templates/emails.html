@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}Emails · Shortlist{% endblock %}
+{% block head %}<style>
+.top{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}
+.tools{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:18px 0 14px}
+.list>*+*{margin-top:10px}
+.mail summary{cursor:pointer;list-style:none}.mail summary::-webkit-details-marker{display:none}
+.mail .head{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
+.mail pre{white-space:pre-wrap;font-family:inherit;font-size:13px;margin-top:12px}
+.acts{display:flex;gap:8px;flex-wrap:wrap}.acts form{display:contents}
+.note{background:var(--warn-bg);border-color:transparent}
+</style>{% endblock %}
+{% block body %}
+<div class="top">
+  <div>
+    <h1>HR emails</h1>
+    <p class="sub" style="font-size:14px">Short application emails to HR addresses that companies publish. Sent from <b style="color:var(--ink)">{{ sender }}</b> with your resume attached. Never the same address twice.</p>
+  </div>
+  <form method="post" action="/emails/draft"><input type="hidden" name="p" value="{{ profile.slug }}"><button>Look for new addresses</button></form>
+</div>
+
+{% if blocked %}
+<div class="card note" style="margin-top:16px"><h3>Drafts only for now</h3>
+  <div class="mute" style="font-size:14px">{{ blocked[0]|upper }}{{ blocked[1:] }}. To send: create an App password at <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">myaccount.google.com/apppasswords</a>, then paste it in <code>.env</code> after <code>GMAIL_APP_PASSWORD=</code> and restart the dashboard.</div></div>
+{% endif %}
+
+<div class="stats">
+  <div class="card stat"><div class="k">Drafts</div><div class="v">{{ tab_counts.draft }}</div></div>
+  <div class="card stat"><div class="k">Sent, last 24 h</div><div class="v">{{ today }}<span class="faint" style="font-size:15px"> / {{ limit }}</span></div></div>
+  <div class="card stat"><div class="k">Sent total</div><div class="v">{{ tab_counts.sent + tab_counts.replied }}</div></div>
+  <div class="card stat"><div class="k">Replies</div><div class="v">{{ tab_counts.replied }}</div></div>
+</div>
+
+<div class="tools">
+  <nav class="seg" aria-label="Email status">
+    {% for t, label in [("draft","Drafts"),("sent","Sent"),("replied","Replied"),("other","Failed / skipped")] %}
+    <a class="{{ 'on' if tab == t }}" href="/emails?p={{ profile.slug }}&tab={{ t }}">{{ label }}<span class="n">{{ tab_counts[t] }}</span></a>
+    {% endfor %}
+  </nav>
+  <span class="faint">{{ "Daily run sends drafts by itself" if auto else "Auto-send off" }} · jobs scoring {{ min_score }}+</span>
+</div>
+
+{% if not rows %}
+<div class="card" style="text-align:center;padding:44px 20px">
+  <h3>Nothing here</h3>
+  <p class="mute">{% if tab == "draft" %}Most job boards hide HR emails. When you find one (in the post, on the careers page, on Naukri), open the job and add it under <b>HR email</b>.{% else %}Nothing yet.{% endif %}</p>
+</div>
+{% else %}
+<div class="list">
+{% for o in rows %}
+<article class="card mail">
+  <div class="head">
+    <div style="min-width:0">
+      <div><b>{{ o.to_email }}</b>
+        <span class="pill {{ 'ok' if o.status in ('sent','replied') else 'bad' if o.status in ('failed','bounced') else 'warn' if o.status == 'draft' }}">{{ o.status }}</span>
+        <span class="pill">{{ {"post": "from job post", "company": "careers address", "manual": "added by you"}[o.source] }}</span></div>
+      {% if o.match %}<div class="mute" style="font-size:14px;margin-top:2px"><a href="/match/{{ o.match.id }}">{{ o.match.job.title }}</a> · {{ o.match.job.company }} · score {{ o.match.score }}</div>{% endif %}
+      <div class="faint">{% if o.sent_at %}Sent {{ o.sent_at.strftime("%d %b %Y, %H:%M") }} UTC{% else %}Drafted {{ o.created_at.strftime("%d %b %H:%M") }} UTC{% endif %}{% if o.replied_at %} · replied {{ o.replied_at.strftime("%d %b") }}{% endif %}</div>
+      {% if o.error %}<div class="faint" style="color:var(--bad)">{{ o.error }}</div>{% endif %}
+    </div>
+    {% if o.status in ("draft", "failed") %}
+    <div class="acts">
+      {% if o.status == "draft" %}<form method="post" action="/email/{{ o.id }}/send"><input type="hidden" name="back" value="{{ tab }}"><button class="small primary">Send now</button></form>{% endif %}
+      <form method="post" action="/email/{{ o.id }}/skip"><input type="hidden" name="back" value="{{ tab }}"><button class="small danger">Don't send</button></form>
+    </div>
+    {% endif %}
+  </div>
+  {% if o.status == "draft" %}
+  <details><summary class="faint" style="margin-top:10px">Read or edit · {{ o.subject }}</summary>
+    <form method="post" action="/email/{{ o.id }}" class="stack" style="margin-top:10px"><input type="hidden" name="back" value="{{ tab }}">
+      <input name="subject" value="{{ o.subject }}" style="width:100%" aria-label="Subject">
+      <textarea name="body" rows="14" style="width:100%;font-size:13px" aria-label="Email text">{{ o.body }}</textarea>
+      <div class="acts"><button class="small">Save</button></div></form></details>
+  {% else %}
+  <details><summary class="faint" style="margin-top:10px">{{ o.subject }}</summary><pre>{{ o.body }}</pre></details>
+  {% endif %}
+</article>
+{% endfor %}
+</div>
+{% endif %}
+{% endblock %}

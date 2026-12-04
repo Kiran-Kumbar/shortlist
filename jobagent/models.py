@@ -15,8 +15,11 @@ def utcnow() -> datetime:
 
 
 # Match lifecycle shown on the dashboard.
-STATUSES = ["new", "approved", "rejected", "applying", "needs_you", "applied", "failed",
-            "interview", "offer", "closed"]
+STATUSES = ["new", "approved", "rejected", "applied", "failed", "interview", "offer", "closed"]
+OLD_STATUSES = {"applying": "approved", "needs_you": "approved"}  # from the removed browser autofill
+
+# HR email lifecycle.
+EMAIL_STATUSES = ["draft", "sent", "replied", "bounced", "failed", "skipped"]
 
 
 class Profile(Base):
@@ -103,3 +106,26 @@ class Event(Base):
     kind: Mapped[str] = mapped_column(String(40))
     message: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+
+
+class Outreach(Base):
+    """One email to one published HR / careers address. An address is never mailed twice."""
+
+    __tablename__ = "outreach"
+    __table_args__ = (UniqueConstraint("profile_id", "to_email"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    profile_id: Mapped[int] = mapped_column(ForeignKey("profiles.id"), index=True)
+    match_id: Mapped[int | None] = mapped_column(ForeignKey("matches.id"), nullable=True, index=True)
+    to_email: Mapped[str] = mapped_column(String(200))
+    source: Mapped[str] = mapped_column(String(20), default="post")  # post | company | manual
+    subject: Mapped[str] = mapped_column(String(300))
+    body: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(20), default="draft", index=True)
+    error: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    replied_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+    profile: Mapped[Profile] = relationship()
+    match: Mapped[Match | None] = relationship()

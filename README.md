@@ -40,10 +40,8 @@ Folders that start with `_` are skipped. `profiles/*` is gitignored (except the 
 | `jobagent run [-p slug]` | profiles + find + score in one go (use this on a schedule) |
 | `jobagent top [-p slug] [-n 20] [--status new]` | print the best matches in the terminal |
 | `jobagent companies-check` | test that every board in `companies.yaml` still answers |
-| `jobagent apply [-p slug] [-m id] [-n N]` | open approved jobs in Chrome and fill the forms; you press Submit |
-| `jobagent apply --auto [-p slug]` | fill and submit complete forms by itself; the rest become "needs you" |
-| `jobagent apply --needs [-p slug]` | open the "needs you" jobs, filled, for you to finish |
-| `jobagent apply-preview -m ID` | dry run: show what it would fill, types nothing |
+| `jobagent outreach [-p slug] [--drafts-only]` | HR emails: mark replies, draft for good jobs with a published address, send up to the daily limit |
+| `jobagent daily [-p slug]` | run + outreach (what the Windows scheduled task calls) |
 | `jobagent serve [--host] [--port 8000]` | dashboard at http://127.0.0.1:8000 |
 
 ## How a job gets scored
@@ -53,21 +51,27 @@ Folders that start with `_` are skipped. `profiles/*` is gitignored (except the 
 3. **Rule score (0-100):** 50% skills (how many of your skills the post names), 20% title, 20% experience, 10% location. A job needs at least `min_rule_score`.
 4. **AI score:** Groq reads the full post and your profile and returns a score, a verdict, reasons and red flags. A "skip" verdict with red flags is moved to rejected, and the reason goes in its notes.
 
-## Applying (after you approve)
+## Applying (you, on the company site)
 
-1. Approved tab → **Apply now** on one job, or **Apply to all**. (Same as `jobagent apply`.)
-2. Chrome opens on the PC that runs the dashboard, with its own profile in `data/browser`. Sign-ins you make there are kept.
-3. It opens the real form (Greenhouse, Lever, Ashby, SmartRecruiters, Workable), fills name, email, phone, city, links, company, years, notice period, uploads `resume.pdf`, and answers the standard questions (sponsorship, relocation, country, "worked here before", demographic → decline). It fills new fields as they appear, so multi-step forms work.
-4. Required fields it left empty get an orange outline: usually CTC, LinkedIn and custom questions. Fill them, check, press the form's **Submit**.
-5. When the page says the application was received, the job moves to **Applied** with a screenshot in `data/proof/` and the date. Close the tab to skip a job (it stays Approved). 30 minutes per form max.
+No browser automation: company sites flag a remote-controlled Chrome, so you apply in your own browser.
 
-**Auto-apply** (the dashboard button, or `--auto`): when every required field is filled and no captcha shows, it presses Submit itself, saves the filled form as `data/proof/<id>-form.png` and the confirmation as `<id>.png`. Anything missing puts the job in **needs you** with the reason.
+1. Open a job on the dashboard (phone or PC). It shows the score, why it fits, the full description and **Open job post**.
+2. **Your details** lists every common form answer from `profile.yaml` (name, email, phone, city, years, current company, notice period, links, education, skills, a short intro), each with a **Copy** button, plus **Resume PDF** to download. Fields the profile leaves empty (CTC, LinkedIn…) are listed so you answer them yourself.
+3. Tap **I applied** when done.
 
-It never submits a form with an empty required field, never solves or dodges captchas, never ticks consent/NDA/agreement boxes, never writes free-text answers. Answers come from the `apply:` block in `profile.yaml`. Set `APPLY_HELPER=false` in `.env` to hide the buttons (for example on a server). Log: `data/apply.log`.
+## HR emails
+
+`jobagent outreach` (also part of `jobagent daily`):
+
+1. Marks sent emails as **replied** or **bounced** by reading the Gmail inbox.
+2. For every open job scoring `EMAIL_MIN_SCORE`+ that has an application address, writes a short draft: the role, why you fit (your headline, years, current company, matched skills, two most relevant projects), notice period, the job link, resume attached. Addresses come from the job post, from an `email:` you add to a company in `companies.yaml`, or from one you type on the job page.
+3. Sends drafts, best jobs first, up to `EMAIL_DAILY_LIMIT` per 24 hours, from `GMAIL_USER` (defaults to the profile email) with the resume attached.
+
+Accommodation, privacy, no-reply and similar contacts in a post are ignored. An address is never mailed twice, and there are no follow-ups. Without `GMAIL_APP_PASSWORD` in `.env` nothing is sent; everything stays a draft on the **Emails** page, where you can edit, send or skip each one. Create the App password at https://myaccount.google.com/apppasswords (needs 2-step verification).
 
 ## Dashboard
 
-Called **Shortlist**. Pages: Jobs (To review / Approved / Applied / Rejected), Activity, How it works. Switch person with the dropdown (`?p=slug`). The job page has the full post, the reasons, the status, your notes and the submission proof. `/health` gives the time of the last run.
+Called **Shortlist**. Pages: Jobs (To review / Saved / Applied / Rejected), Emails, Activity, How it works. Switch person with the dropdown (`?p=slug`). The job page has the full post, the reasons, your copy-ready details, the HR email, the status and your notes. `/health` gives the time of the last run.
 
 ## Open the dashboard on your own domain (Cloudflare Tunnel)
 
@@ -92,8 +96,6 @@ ingress:
 ```
 
 Extra lock (recommended): Cloudflare Zero Trust → Access → Applications → add `jobs.yourdomain.com`, allow only your email. Then it asks for an email code before the password.
-
-"Apply now" from a phone still opens Chrome on the PC. Review and approve work from anywhere; applying needs you at the PC.
 
 ## Add a company
 

@@ -15,7 +15,12 @@ class Settings(BaseSettings):
     llm_score_limit: int = 40
     dashboard_user: str = "admin"
     dashboard_password: str = ""
-    apply_helper: bool = True  # dashboard "Apply" buttons open Chrome on the machine running serve
+    # HR emails. Without the app password every email stays a draft.
+    gmail_user: str = ""  # defaults to the profile's email
+    gmail_app_password: str = ""
+    email_daily_limit: int = 10  # sent per 24 hours, all profiles together
+    email_min_score: int = 60  # only jobs at least this good get an email drafted
+    email_auto_send: bool = True  # `jobagent outreach` sends drafts by itself
     http_timeout: float = 25.0
     companies_file: Path = ROOT / "companies.yaml"
     profiles_dir: Path = ROOT / "profiles"

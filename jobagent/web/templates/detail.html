@@ -1,16 +1,22 @@
 {% extends "base.html" %}
 {% block title %}{{ j.title }} · {{ j.company }}{% endblock %}
 {% block head %}<style>
-.grid{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:18px;align-items:start}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:18px;align-items:start}
 .side{position:sticky;top:76px}
 .desc{white-space:pre-wrap;font-size:14px;line-height:1.6;max-height:70vh;overflow:auto}
 .hero{display:flex;gap:20px;align-items:center;margin:14px 0 22px}
-.acts{display:flex;gap:8px;flex-wrap:wrap}
+.acts{display:flex;gap:8px;flex-wrap:wrap}.acts form{display:contents}
 dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0;font-size:14px}dt{color:var(--mute)}dd{margin:0}
-@media(max-width:860px){.grid{grid-template-columns:1fr}.side{position:static}}
+.kv{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}.kv:last-child{border:0}
+.kv .k{font-size:12px;color:var(--faint);min-width:0}.kv .v{font-size:14px;word-break:break-word}
+.kv>div{flex:1;min-width:0}.kv button{flex:none}
+.kv.long .v{font-size:13px;color:var(--mute)}
+.mail{border-top:1px solid var(--line);padding-top:12px}
+.mail pre{white-space:pre-wrap;font-family:inherit;font-size:13px;max-height:260px}
+@media(max-width:860px){.grid{grid-template-columns:1fr}.side{position:static}.side{order:-1}}
 </style>{% endblock %}
 {% block body %}
-<a href="/?p={{ profile.slug }}&tab={{ 'new' if m.status == 'new' else 'approved' if m.status in ('approved','applying') else 'applied' if m.status in ('applied','interview','offer') else 'rejected' }}">‹ Back</a>
+<a href="/?p={{ profile.slug }}&tab={{ 'new' if m.status == 'new' else 'approved' if m.status == 'approved' else 'applied' if m.status in ('applied','interview','offer') else 'rejected' }}">‹ Back</a>
 <div class="hero">
   <div class="ring big {{ 'hi' if m.score >= 75 else 'mid' if m.score >= 60 }}" style="--v:{{ m.score }}"><b>{{ m.score }}</b></div>
   <div>
@@ -33,22 +39,67 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0;font-size:1
       {% if m.missing_skills %}<div><span class="faint">Missing:</span> {% for k in m.missing_skills %}<span class="pill">{{ k }}</span>{% endfor %}</div>{% endif %}
       {% if m.red_flags %}<div>{% for f in m.red_flags %}<span class="pill bad">{{ f }}</span>{% endfor %}</div>{% endif %}
     </section>
+
+    <section class="card" id="details">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+        <h3>Your details</h3>
+        {% if has_resume %}<a class="btn small" href="/resume?p={{ profile.slug }}">Resume PDF ↓</a>{% endif %}
+      </div>
+      <p class="faint" style="margin:4px 0 6px">Tap Copy, paste into the company form.</p>
+      {% for k, v in rows %}
+      <div class="kv {{ 'long' if v|length > 90 }}"><div><div class="k">{{ k }}</div><div class="v">{{ v }}</div></div>
+        <button class="small" type="button" data-copy="{{ v }}">Copy</button></div>
+      {% endfor %}
+      {% if missing %}<p class="faint" style="margin:10px 0 0">Not in your profile, you answer: {{ missing | join(", ") }}.</p>{% endif %}
+    </section>
+
     <section class="card"><h3 style="margin-bottom:10px">Job description</h3><div class="desc">{{ j.description or "The board gave no description." }}</div></section>
   </div>
+
   <aside class="side stack">
     <div class="card stack">
       <div class="acts">
+        <a class="btn primary" href="{{ j.url }}" target="_blank" rel="noopener">Open job post ↗</a>
         {% if m.status == "new" %}
-        <form method="post" action="/match/{{ m.id }}/status"><button class="primary" name="status" value="approved">Approve</button>
+        <form method="post" action="/match/{{ m.id }}/status"><button name="status" value="approved">Save for later</button>
           <button class="danger" name="status" value="rejected">Not for me</button></form>
-        {% elif m.status in ("approved", "applying", "needs_you") and apply_helper %}
-        <form method="post" action="/match/{{ m.id }}/apply"><button class="primary">Open form at PC</button></form>
         {% endif %}
-        <a class="btn" href="{{ j.url }}" target="_blank" rel="noopener">Open post ↗</a>
       </div>
-      {% if m.proof_path %}<a href="/match/{{ m.id }}/proof" target="_blank">See submission proof ↗</a>{% endif %}
+      {% if m.status in ("new", "approved") %}
+      <form method="post" action="/match/{{ m.id }}/status"><button class="good" style="width:100%;justify-content:center" name="status" value="applied">I applied ✓</button></form>
+      {% endif %}
       {% if m.applied_at %}<div class="faint">Applied {{ m.applied_at.strftime("%d %b %Y, %H:%M") }} UTC</div>{% endif %}
     </div>
+
+    <div class="card stack" id="email">
+      <h3>HR email</h3>
+      {% for o in emails %}
+      <div class="mail stack">
+        <div><b>{{ o.to_email }}</b> <span class="pill {{ 'ok' if o.status in ('sent','replied') else 'bad' if o.status in ('failed','bounced') else 'warn' if o.status == 'draft' }}">{{ o.status }}</span>
+          {% if o.sent_at %}<span class="faint">{{ o.sent_at.strftime("%d %b %H:%M") }} UTC</span>{% endif %}</div>
+        {% if o.error %}<div class="faint" style="color:var(--bad)">{{ o.error }}</div>{% endif %}
+        {% if o.status == "draft" %}
+        <form method="post" action="/email/{{ o.id }}" class="stack"><input type="hidden" name="back" value="match">
+          <input name="subject" value="{{ o.subject }}" style="width:100%" aria-label="Subject">
+          <textarea name="body" rows="12" style="width:100%;font-size:13px" aria-label="Email text">{{ o.body }}</textarea>
+          <div class="acts"><button class="small">Save</button></div></form>
+        <div class="acts">
+          <form method="post" action="/email/{{ o.id }}/send"><input type="hidden" name="back" value="match"><button class="small primary">Send now</button></form>
+          <form method="post" action="/email/{{ o.id }}/skip"><input type="hidden" name="back" value="match"><button class="small danger">Don't send</button></form>
+        </div>
+        {% else %}
+        <details><summary class="faint">{{ o.subject }}</summary><pre>{{ o.body }}</pre></details>
+        {% endif %}
+      </div>
+      {% endfor %}
+      {% if found %}<p class="faint" style="margin:0">Address in the post: {% for e in found %}<code>{{ e }}</code> {% endfor %}</p>{% endif %}
+      <form method="post" action="/match/{{ m.id }}/email" class="stack">
+        <label class="faint" for="to">{{ "Add another" if emails else "Recruiter or HR email (from the post, careers page or Naukri)" }}</label>
+        <div style="display:flex;gap:8px"><input id="to" name="to" type="email" required placeholder="hr@company.com" style="flex:1;min-width:0" value="{{ found[0] if found and not emails else '' }}">
+          <button class="small">Draft</button></div>
+      </form>
+    </div>
+
     <form class="card stack" method="post" action="/match/{{ m.id }}/status">
       <label class="faint" for="st">Status</label>
       <select id="st" name="status" style="width:100%">{% for st in statuses %}<option {% if st == m.status %}selected{% endif %}>{{ st }}</option>{% endfor %}</select>
@@ -59,4 +110,18 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0;font-size:1
     {% if events %}<div class="card stack"><h3>History</h3>{% for e in events %}<div class="faint">{{ e.created_at.strftime("%d %b %H:%M") }} · {{ e.message.split(": ", 1)[-1] }}</div>{% endfor %}</div>{% endif %}
   </aside>
 </div>
+<script>
+document.addEventListener("click", async (ev) => {
+  const b = ev.target.closest("[data-copy]");
+  if (!b) return;
+  const text = b.dataset.copy;
+  try { await navigator.clipboard.writeText(text); }
+  catch (e) {
+    const t = document.createElement("textarea"); t.value = text; document.body.appendChild(t);
+    t.select(); document.execCommand("copy"); t.remove();
+  }
+  const was = b.textContent; b.textContent = "Copied ✓"; b.classList.add("good");
+  setTimeout(() => { b.textContent = was; b.classList.remove("good"); }, 1400);
+});
+</script>
 {% endblock %}

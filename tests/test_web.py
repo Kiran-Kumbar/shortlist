@@ -8,8 +8,7 @@ def client(tmp_path, monkeypatch, profile_data):
 
     monkeypatch.setenv("DATABASE_URL", f"sqlite:///{(tmp_path / 't.db').as_posix()}")
     monkeypatch.setenv("DASHBOARD_PASSWORD", "")
-    from jobagent import apply as ap
-    monkeypatch.setattr(ap, "RUN_FILE", tmp_path / "apply_run.json")  # never read the real live run
+    monkeypatch.setenv("GMAIL_APP_PASSWORD", "")
     for f in (config.get_settings, db.get_engine, db._factory):
         f.cache_clear()
     db.init_db()
@@ -23,7 +22,8 @@ def client(tmp_path, monkeypatch, profile_data):
     s.commit()
     store(s, [FetchResult(Company("Acme", "greenhouse", "a"), [RawJob(
         source="greenhouse", external_id="1", company="Acme", title="Full Stack Engineer", url="https://x",
-        location="Bengaluru", description="Node.js NestJS PostgreSQL React TypeScript Docker AWS, 2+ years experience")])],
+        location="Bengaluru", description="Node.js NestJS PostgreSQL React TypeScript Docker AWS, 2+ years experience. "
+        "Send your resume to careers@acme.io")])],
         lambda j: True)
     match_profile(s, p)
     s.close()
@@ -37,30 +37,35 @@ def client(tmp_path, monkeypatch, profile_data):
 
 def test_queue_detail_and_approve(client):
     r = client.get("/?p=me")
-    assert r.status_code == 200 and "Full Stack Engineer" in r.text and "Approve" in r.text
+    assert r.status_code == 200 and "Full Stack Engineer" in r.text and "Not for me" in r.text
     assert client.get("/match/1").status_code == 200
     r = client.post("/match/1/status", data={"status": "approved", "back": "queue"}, follow_redirects=False)
     assert r.status_code == 303
     assert "tab=new" in r.headers["location"] and "msg=" in r.headers["location"]
     page = client.get("/?p=me&tab=approved").text
-    assert 'Approved<span class="n">1</span>' in page and "Auto-apply 1" in page
+    assert 'Saved<span class="n">1</span>' in page and "Auto-apply" not in page and "Open at PC" not in page
     r = client.post("/match/1/status", data={"status": "applied", "notes": "via portal"})
     assert "via portal" in r.text and "applied" in r.text
     assert "approved -&gt; applied" in client.get("/activity?p=me").text or "approved -> applied" in client.get("/activity?p=me").text
 
 
-def test_apply_routes(client, monkeypatch):
-    from jobagent.web import app as web
-
-    calls = []
-    monkeypatch.setattr(web, "_spawn", calls.append)
-    assert client.post("/match/1/apply", follow_redirects=False).status_code == 400  # not approved yet
-    client.post("/match/1/status", data={"status": "approved"})
-    r = client.post("/match/1/apply", follow_redirects=False)
-    assert r.status_code == 303 and calls == [["--match", "1"]]
-    assert client.post("/apply-all", data={"p": "me"}, follow_redirects=False).status_code == 303
-    assert calls[-1] == ["-p", "me", "--auto"]
-    assert client.get("/match/1/proof").status_code == 404
+def test_details_card_and_email_flow(client):
+    page = client.get("/match/1").text
+    assert "Your details" in page and 'data-copy="Test Person"' in page and "Open form at PC" not in page
+    assert "careers@acme.io" in page  # address published in the post is offered
+    assert client.post("/match/1/apply").status_code in (404, 405)  # autofill is gone
+    r = client.post("/match/1/email", data={"to": "careers@acme.io"}, follow_redirects=False)
+    assert r.status_code == 303
+    page = client.get("/emails?p=me").text
+    assert "careers@acme.io" in page and "Drafts only for now" in page and "Application for Full Stack Engineer" in page
+    r = client.post("/match/1/email", data={"to": "careers@acme.io"}, follow_redirects=False)
+    assert "already" in r.headers["location"]  # never the same address twice
+    r = client.post("/email/1/send", follow_redirects=False)
+    assert "GMAIL_APP_PASSWORD" in r.headers["location"] or "Not%20sent" in r.headers["location"]
+    client.post("/email/1", data={"subject": "Hi", "body": "Hello there"})
+    assert "Hello there" in client.get("/emails?p=me").text
+    client.post("/email/1/skip")
+    assert "skipped" in client.get("/emails?p=me&tab=other").text
     assert "How Shortlist works" in client.get("/how?p=me").text
 
 
@@ -77,15 +82,3 @@ def test_basic_auth(client, monkeypatch):
     assert client.get("/").status_code == 401
     assert client.get("/", auth=("admin", "pw")).status_code == 200
     assert client.get("/health", auth=("admin", "pw")).json()["ok"]
-
-
-def test_live_run_banner(client, tmp_path, monkeypatch):
-    import json, os
-    from jobagent import apply as ap
-    ap.RUN_FILE.write_text(json.dumps({"pid": os.getpid(), "running": True, "total": 3, "index": 2,
-        "current": {"id": 1, "company": "Acme", "title": "Dev"},
-        "results": {"applied": 1, "skipped": 0, "timeout": 0, "closed": 0, "error": 0}}))
-    r = client.get("/?p=me&tab=approved")
-    assert "Applying now · 2 of 3" in r.text and 'http-equiv="refresh"' in r.text
-    import jobagent.web.app as web
-    assert client.post("/apply-all", data={"p": "me"}, follow_redirects=False).status_code == 409

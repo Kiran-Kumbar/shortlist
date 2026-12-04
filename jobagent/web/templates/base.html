@@ -111,6 +111,7 @@ select:focus,input:focus,textarea:focus{outline:none;border-color:var(--acc);box
   {% set here = request.url.path %}
   <nav class="nav">
     <a class="{{ 'on' if here == '/' or here.startswith('/match') }}" href="/?p={{ profile.slug if profile else '' }}">Jobs</a>
+    <a class="{{ 'on' if here == '/emails' }}" href="/emails?p={{ profile.slug if profile else '' }}">Emails</a>
     <a class="{{ 'on' if here == '/activity' }}" href="/activity?p={{ profile.slug if profile else '' }}">Activity</a>
     <a class="{{ 'on' if here == '/how' }}" href="/how?p={{ profile.slug if profile else '' }}">How it works</a>
   </nav>

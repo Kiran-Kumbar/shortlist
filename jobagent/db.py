@@ -46,6 +46,12 @@ def new_session() -> Session:
 
 
 def init_db(engine: Engine | None = None) -> None:
-    from . import models  # noqa: F401  (registers tables)
+    from sqlalchemy import update
 
-    Base.metadata.create_all(engine or get_engine())
+    from . import models  # registers tables
+
+    engine = engine or get_engine()
+    Base.metadata.create_all(engine)
+    with engine.begin() as c:  # statuses left over from the removed browser autofill
+        for old, new in models.OLD_STATUSES.items():
+            c.execute(update(models.Match).where(models.Match.status == old).values(status=new))

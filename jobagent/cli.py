@@ -15,7 +15,7 @@ from .llm import get_llm
 from .models import Match
 from .profiles import active_profiles, sync_profiles
 
-app = typer.Typer(add_completion=False, no_args_is_help=True, help="Job agent: find, score, approve.")
+app = typer.Typer(add_completion=False, no_args_is_help=True, help="Shortlist: find and score jobs, email HR.")
 
 
 def _setup():
@@ -108,49 +108,27 @@ def companies_check():
             typer.echo(f"ok   {r.company.name:20} {len(r.jobs):5} jobs  {india:4} india")
 
 
-def _board_slugs() -> dict:
-    return {c.name.lower(): c.slug for c in load_companies(get_settings().companies_file)}
+@app.command()
+def outreach(profile: str = typer.Option(None, "--profile", "-p"),
+             drafts_only: bool = typer.Option(False, "--drafts-only", help="draft, but send nothing")):
+    """HR emails: mark replies, draft for good new jobs with a published address, send up to the daily limit."""
+    from .outreach import run_outreach
+
+    s = _setup()
+    typer.echo(json.dumps(run_outreach(s, active_profiles(s, profile), send_now=False if drafts_only else None), indent=2))
 
 
 @app.command()
-def apply(profile: str = typer.Option(None, "--profile", "-p"),
-          match: int = typer.Option(None, "--match", "-m", help="only this match id"),
-          limit: int = typer.Option(None, "-n", help="at most this many jobs"),
-          auto: bool = typer.Option(False, "--auto", help="submit by itself when every required field is filled"),
-          needs: bool = typer.Option(False, "--needs", help="only the jobs saved as 'needs you'")):
-    """Open approved jobs in Chrome and fill them from the profile. Default: you press Submit.
-    --auto: submits complete forms itself; anything missing (CTC, captcha, custom question) is saved as 'needs you'."""
-    from .apply import run_apply
+def daily(profile: str = typer.Option(None, "--profile", "-p")):
+    """run + outreach: what the Windows scheduled task calls once a day."""
+    from .outreach import run_outreach
 
     s = _setup()
-    if match:
-        rows = [m for m in [s.get(Match, match)] if m]
-    else:
-        ids = [p.id for p in active_profiles(s, profile)]
-        rows = s.scalars(select(Match).where(Match.profile_id.in_(ids), Match.status == ("needs_you" if needs else "approved"))).all()
-        rows.sort(key=lambda m: m.score, reverse=True)
-    rows = rows[:limit] if limit else rows
-    if not rows:
-        typer.echo("nothing approved. Approve jobs on the dashboard first.")
-        raise typer.Exit()
-    typer.echo(f"{len(rows)} job(s). " + ("Auto mode: complete forms are submitted, the rest saved as 'needs you'."
-               if auto else "Each opens in Chrome: check the form, press Submit, or close the tab to skip."))
-    typer.echo(json.dumps(run_apply(s, rows, _board_slugs(), auto=auto), indent=2))
-
-
-@app.command("apply-preview")
-def apply_preview(match: list[int] = typer.Option(..., "--match", "-m")):
-    """Dry run: show what the helper would type into these forms. Types and sends nothing."""
-    from .apply import apply_target, job_in_india, preview
-
-    s = _setup()
-    slugs = _board_slugs()
-    for mid in match:
-        m = s.get(Match, mid)
-        typer.echo(f"\n== {m.job.company} - {m.job.title}")
-        for r in preview([apply_target(m.job, slugs)], m.profile, job_in_india(m.job)):
-            flag = "*" if r["required"] else " "
-            typer.echo(f" {flag} {r['kind']:8} {r['label'][:60]:60} -> {r['value'] if r['value'] else '(you)'}")
+    st = get_settings()
+    profs = active_profiles(s, profile)
+    typer.echo(json.dumps(run_find(s, load_companies(st.companies_file), profs, st.http_timeout), indent=2))
+    typer.echo(json.dumps(run_score(s, profs, get_llm(), st.llm_score_limit), indent=2))
+    typer.echo(json.dumps(run_outreach(s, profs), indent=2))
 
 
 @app.command()

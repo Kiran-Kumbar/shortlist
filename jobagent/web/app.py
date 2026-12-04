@@ -1,8 +1,7 @@
-"""Dashboard: approval queue, job detail, tracker, activity. One profile at a time, switch with ?p=slug."""
+"""Dashboard: job list, job detail with copy-ready details, HR emails, activity.
+One profile at a time, switch with ?p=slug."""
 
 import secrets
-import subprocess
-import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import quote
@@ -13,10 +12,11 @@ from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import func, select
 
-from ..apply import run_state
-from ..config import ROOT, get_settings
+from .. import outreach as mail
+from ..config import get_settings
 from ..db import init_db, new_session
-from ..models import STATUSES, Event, Match, Profile, utcnow
+from ..details import details
+from ..models import STATUSES, Event, Match, Outreach, Profile, utcnow
 
 HERE = Path(__file__).parent
 templates = Jinja2Templates(directory=HERE / "templates")
@@ -59,19 +59,11 @@ def _profile(s, slug: str | None) -> Profile | None:
 
 def _ctx(request, s, p, **kw):
     profiles = s.scalars(select(Profile).where(Profile.active.is_(True)).order_by(Profile.id)).all()
-    run = run_state()
-    if not (run and run["running"]):  # helper gone: nothing can still be "applying"
-        stuck = s.scalars(select(Match).where(Match.status == "applying")).all()
-        for m in stuck:
-            m.status = "approved"
-        if stuck:
-            s.commit()
-    return {"profile": p, "profiles": profiles, "statuses": STATUSES, "run": run,
-            "apply_helper": get_settings().apply_helper, **kw}
+    return {"profile": p, "profiles": profiles, "statuses": STATUSES, **kw}
 
 
 QUEUE_TABS = {
-    "new": ["new"], "approved": ["approved", "applying", "needs_you"], "applied": ["applied", "interview", "offer"],
+    "new": ["new"], "approved": ["approved"], "applied": ["applied", "interview", "offer"],
     "rejected": ["rejected", "failed", "closed"],
 }
 
@@ -89,8 +81,10 @@ def queue(request: Request, p: str | None = None, tab: str = "new", min_score: i
     if min_score:
         rows = [m for m in rows if m.score >= min_score]
     rows.sort(key=lambda m: (m.llm_score is not None, m.score), reverse=True)
+    mails = dict(s.execute(select(Outreach.match_id, Outreach.status).where(Outreach.profile_id == prof.id,
+                                                                           Outreach.match_id.is_not(None))).all())
     return templates.TemplateResponse(request, "queue.html", _ctx(
-        request, s, prof, rows=rows[:300], tab=tab, tab_counts=tab_counts, min_score=min_score,
+        request, s, prof, rows=rows[:300], mails=mails, tab=tab, tab_counts=tab_counts, min_score=min_score,
         total=len(rows), stats={"applied": tab_counts["applied"],
                                 "interview": counts.get("interview", 0) + counts.get("offer", 0)}))
 
@@ -101,7 +95,12 @@ def detail(request: Request, mid: int, s=Depends(db)):
     if not m:
         raise HTTPException(404)
     events = s.scalars(select(Event).where(Event.match_id == mid).order_by(Event.id.desc())).all()
-    return templates.TemplateResponse(request, "detail.html", _ctx(request, s, m.profile, m=m, j=m.job, events=events))
+    rows, missing = details(m.profile.data)
+    emails = s.scalars(select(Outreach).where(Outreach.match_id == mid).order_by(Outreach.id)).all()
+    found = [e for e in mail.find_emails(m.job.description or "") if e not in {o.to_email for o in emails}]
+    return templates.TemplateResponse(request, "detail.html", _ctx(
+        request, s, m.profile, m=m, j=m.job, events=events, rows=rows, missing=missing, emails=emails, found=found,
+        has_resume=bool(m.profile.data.get("_resume_path"))))
 
 
 @app.post("/match/{mid}/status")
@@ -125,57 +124,92 @@ def set_status(mid: int, status: str = Form(...), notes: str = Form(None), back:
     return RedirectResponse(url, status_code=303)
 
 
-def _spawn(args: list[str]):
-    """Start the apply helper as its own process so the dashboard never waits on Chrome."""
-    if not get_settings().apply_helper:
-        raise HTTPException(403, "apply_helper is off")
-    st = run_state()
-    if st and st["running"]:
-        raise HTTPException(409, "An apply run is already going. Finish or close it in Chrome first.")
-    log = open(ROOT / "data" / "apply.log", "ab")
-    flags = (subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.DETACHED_PROCESS) if sys.platform == "win32" else 0
-    subprocess.Popen([sys.executable, "-m", "jobagent.cli", "apply", *args], cwd=ROOT, stdout=log,
-                     stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, creationflags=flags,
-                     start_new_session=sys.platform != "win32")
+@app.get("/resume")
+def resume(p: str | None = None, s=Depends(db)):
+    prof = _profile(s, p)
+    path = prof.data.get("_resume_path") if prof else ""
+    if not path or not Path(path).is_file():
+        raise HTTPException(404, "No resume file in the profile folder")
+    return FileResponse(path, media_type="application/pdf", filename=f"{prof.name.replace(' ', '_')}_Resume.pdf")
 
 
-@app.post("/match/{mid}/apply")
-def apply_match(mid: int, s=Depends(db)):
-    m = s.get(Match, mid)
-    if not m or m.status not in ("approved", "applying", "needs_you"):
-        raise HTTPException(400, "Only approved jobs can be applied to")
-    _spawn(["--match", str(mid)])
-    msg = quote(f"Opening {m.job.company} form in Chrome. Check it, then press Submit there.")
-    return RedirectResponse(f"/?p={m.profile.slug}&tab=approved&msg={msg}", status_code=303)
+# ---------- HR emails --------------------------------------------------------------------------
+
+EMAIL_TABS = {"draft": ["draft"], "sent": ["sent"], "replied": ["replied"], "other": ["failed", "bounced", "skipped"]}
 
 
-@app.post("/apply-all")
-def apply_all(p: str = Form(...), s=Depends(db)):
+@app.get("/emails", response_class=HTMLResponse)
+def emails(request: Request, p: str | None = None, tab: str = "draft", s=Depends(db)):
+    prof = _profile(s, p)
+    if prof is None:
+        return templates.TemplateResponse(request, "empty.html", _ctx(request, s, None))
+    counts = dict(s.execute(select(Outreach.status, func.count()).where(Outreach.profile_id == prof.id)
+                            .group_by(Outreach.status)).all())
+    tab_counts = {t: sum(counts.get(x, 0) for x in sts) for t, sts in EMAIL_TABS.items()}
+    rows = s.scalars(select(Outreach).where(Outreach.profile_id == prof.id, Outreach.status.in_(EMAIL_TABS.get(tab, ["draft"])))
+                     .order_by(Outreach.sent_at.desc(), Outreach.id.desc())).all()
+    st = get_settings()
+    return templates.TemplateResponse(request, "emails.html", _ctx(
+        request, s, prof, rows=rows, tab=tab, tab_counts=tab_counts, blocked=mail.can_send(prof),
+        sender=mail.sender(prof), today=mail.sent_last_day(s), limit=st.email_daily_limit,
+        min_score=st.email_min_score, auto=st.email_auto_send))
+
+
+def _back(o: Outreach, back: str, msg: str):
+    url = f"/match/{o.match_id}" if back == "match" and o.match_id else f"/emails?p={o.profile.slug}&tab={back if back in EMAIL_TABS else 'draft'}"
+    return RedirectResponse(f"{url}{'&' if '?' in url else '?'}msg={quote(msg)}", status_code=303)
+
+
+@app.post("/emails/draft")
+def emails_draft(p: str = Form(...), s=Depends(db)):
     prof = _profile(s, p)
     if not prof:
         raise HTTPException(404)
-    _spawn(["-p", prof.slug, "--auto"])
-    msg = quote("Auto-apply started on the PC. Complete forms get submitted; the rest are saved as 'needs you'.")
-    return RedirectResponse(f"/?p={prof.slug}&tab=approved&msg={msg}", status_code=303)
+    n = mail.draft_new(s, prof)
+    msg = f"{n} new draft{'s' if n != 1 else ''}" if n else "No new published HR addresses in the current jobs"
+    return RedirectResponse(f"/emails?p={prof.slug}&msg={quote(msg)}", status_code=303)
 
 
-@app.post("/apply-needs")
-def apply_needs(p: str = Form(...), s=Depends(db)):
-    prof = _profile(s, p)
-    if not prof:
-        raise HTTPException(404)
-    _spawn(["-p", prof.slug, "--needs"])
-    msg = quote("Opening the forms that need you in Chrome on the PC. Fill the orange fields, press Submit.")
-    return RedirectResponse(f"/?p={prof.slug}&tab=approved&msg={msg}", status_code=303)
-
-
-@app.get("/match/{mid}/proof")
-def proof(mid: int, s=Depends(db)):
+@app.post("/match/{mid}/email")
+def match_email(mid: int, to: str = Form(...), s=Depends(db)):
     m = s.get(Match, mid)
-    path = Path(m.proof_path) if m and m.proof_path else None
-    if not path or not path.is_file() or (ROOT / "data" / "proof").resolve() not in path.resolve().parents:
+    if not m:
         raise HTTPException(404)
-    return FileResponse(path)
+    o = mail.add_draft(s, m.profile, m, to, "manual")
+    s.commit()
+    msg = "Draft ready below. Check it, then Send." if o else (
+        "That is not a valid email address" if not mail.valid_email(to.strip()) else "This address already has an email")
+    return RedirectResponse(f"/match/{mid}?msg={quote(msg)}#email", status_code=303)
+
+
+@app.post("/email/{oid}")
+def email_save(oid: int, subject: str = Form(...), body: str = Form(...), back: str = Form("draft"), s=Depends(db)):
+    o = s.get(Outreach, oid)
+    if not o or o.status != "draft":
+        raise HTTPException(400, "Only drafts can be edited")
+    o.subject, o.body = subject.strip()[:300], "\n".join(body.splitlines()).strip()
+    s.commit()
+    return _back(o, back, "Draft saved")
+
+
+@app.post("/email/{oid}/send")
+def email_send(oid: int, back: str = Form("draft"), s=Depends(db)):
+    o = s.get(Outreach, oid)
+    if not o:
+        raise HTTPException(404)
+    r = mail.send(s, o)
+    msg = {"sent": f"Sent to {o.to_email}", "failed": f"Gmail refused it: {o.error[:140]}"}.get(r, f"Not sent: {r}")
+    return _back(o, back, msg)
+
+
+@app.post("/email/{oid}/skip")
+def email_skip(oid: int, back: str = Form("draft"), s=Depends(db)):
+    o = s.get(Outreach, oid)
+    if not o or o.status not in ("draft", "failed"):
+        raise HTTPException(400)
+    o.status = "skipped"
+    s.commit()
+    return _back(o, back, f"Skipped {o.to_email}. It will not be emailed.")
 
 
 @app.get("/how", response_class=HTMLResponse)
