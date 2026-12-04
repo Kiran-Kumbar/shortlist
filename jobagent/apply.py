@@ -100,15 +100,15 @@ TEXT_RULES = [
     (r"first.?name|given.?name|fname", "first_name"),
     (r"last.?name|surname|family.?name|lname", "last_name"),
     (r"preferred.?(first.?)?name", "first_name"),
-    (r"current (company|employer|organi[sz]ation)|company name|^employer|^org$", "current_company"),
+    (r"(current|recent|present) (company|employer|firm|organi[sz]ation)|recent employer|current firm|company name|^employer|^org$", "current_company"),
     (r"current (job )?title|designation|current role|^title$", "current_title"),
-    (r"notice period", "notice_period"),
+    (r"notice period|when can you (start|join)|earliest (start|joining)|availability to (start|join)", "notice_period"),
     (r"expected (ctc|salary|compensation|pay)", "expected_ctc"),
     (r"current (ctc|salary|compensation|pay)", "current_ctc"),
     (r"years of (total |relevant |professional )?experience|total experience|how many years", "years"),
     (r"how did you (hear|find|learn)", "how_heard"),
     (r"^city\b|current (city|location)|^location|where are you (based|located)", "city"),
-    (r"full.?name|your name|^name\b|^name$", "full_name"),
+    (r"full.?name|legal.?name|your name|^name\b|^name$", "full_name"),
 ]
 
 OTHER_COUNTRY = re.compile(r"\b(united states|u\.s\.|usa|uk|united kingdom|canada|europe|eu|germany|"
@@ -339,7 +339,7 @@ MARK_JS = r"""
 """
 
 BANNER_JS = r"""
-([filled, todo, title]) => {
+([filled, todo, title, auto]) => {
   let b = document.getElementById('__ja_banner');
   if (!b) {
     b = document.createElement('div'); b.id = '__ja_banner';
@@ -350,7 +350,36 @@ BANNER_JS = r"""
   }
   b.innerHTML = '<b>Shortlist</b> · ' + title + '<br>Filled ' + filled + ' field(s). ' +
     (todo ? '<span style="color:#ff9f0a">' + todo + ' still need you (orange).</span> ' : 'Looks complete. ') +
-    'Check everything, then press Submit. Close this tab to skip.';
+    (auto ? 'Auto mode: submits by itself when nothing is missing, otherwise saves it for you.'
+          : 'Check everything, then press Submit. Close this tab to skip.');
+}
+"""
+
+
+CAPTCHA_JS = r"""
+() => {
+  const big = e => { const r = e.getBoundingClientRect(), c = getComputedStyle(e);
+                     return r.width > 60 && r.height > 60 && c.visibility !== 'hidden' && c.display !== 'none'; };
+  for (const f of document.querySelectorAll('iframe')) {
+    const src = f.src || '';
+    if (/recaptcha\/(api2|enterprise)\/(anchor|bframe)|hcaptcha\.com|challenges\.cloudflare\.com|turnstile/.test(src) && big(f)) return true;
+  }
+  return false;
+}
+"""
+
+SUBMIT_JS = r"""
+() => {
+  const vis = e => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length);
+  const txt = e => (e.innerText || e.value || e.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim();
+  const ok = /^(submit( (your |my )?application)?|send( application)?|apply( now)?|complete application)$/i;
+  const all = [...document.querySelectorAll('button,input[type=submit],[role=button]')].filter(vis);
+  const b = all.find(e => ok.test(txt(e)) && !e.disabled) ||
+            all.find(e => (e.type || '').toLowerCase() === 'submit' && /submit|apply|send/i.test(txt(e)) && !e.disabled);
+  if (!b) return false;
+  document.querySelectorAll('[data-ja-submit]').forEach(e => delete e.dataset.jaSubmit);
+  b.dataset.jaSubmit = '1';
+  return true;
 }
 """
 
@@ -361,6 +390,7 @@ class FormFiller:
     def __init__(self, page, answers: dict, resume: str, in_india: bool, title: str):
         self.page, self.answers, self.resume, self.in_india, self.title = page, answers, resume, in_india, title
         self.filled = 0
+        self.todo_labels: list[str] = []
 
     def _decide(self, f: dict):
         kind = f["kind"]
@@ -401,8 +431,8 @@ class FormFiller:
             log.debug("could not fill %s: %s", f.get("label"), e)
             return False
 
-    def pass_once(self) -> tuple[int, int]:
-        todo_total = 0
+    def pass_once(self, auto: bool = False) -> tuple[int, int]:
+        todo_total, labels = 0, []
         for frame in self.page.frames:
             try:
                 fields = frame.evaluate(COLLECT_JS)
@@ -421,16 +451,38 @@ class FormFiller:
                     done.append(f["id"])  # tried once; don't keep retyping into it
                 if f["required"]:
                     todo.append(f["id"])
+                    labels.append((f["label"] or f["meta"] or f["kind"])[:60])
             try:
                 frame.evaluate(MARK_JS, [done, todo])
             except Exception:
                 pass
             todo_total += len(todo)
         try:
-            self.page.evaluate(BANNER_JS, [self.filled, todo_total, self.title])
+            self.page.evaluate(BANNER_JS, [self.filled, todo_total, self.title, auto])
         except Exception:
             pass
+        self.todo_labels = labels
         return self.filled, todo_total
+
+    def captcha(self) -> bool:
+        """A challenge a person must solve (we never solve or dodge these). The invisible badge doesn't count."""
+        for frame in self.page.frames:
+            try:
+                if frame.evaluate(CAPTCHA_JS):
+                    return True
+            except Exception:
+                continue
+        return False
+
+    def click_submit(self) -> bool:
+        for frame in self.page.frames:
+            try:
+                if frame.evaluate(SUBMIT_JS):
+                    frame.locator('[data-ja-submit="1"]').first.click(timeout=5000)
+                    return True
+            except Exception as e:
+                log.debug("submit click failed: %s", e)
+        return False
 
     def submitted(self) -> bool:
         for frame in self.page.frames:
@@ -457,8 +509,63 @@ def _event(s: Session, m: Match, kind: str, msg: str):
     s.commit()
 
 
-def apply_one(ctx, s: Session, m: Match, board_slugs: dict, poll: float = 1.5, timeout_min: int = 30) -> str:
-    """Returns 'applied', 'skipped' or 'timeout'."""
+def _proof(page, m: Match, suffix: str = "") -> str:
+    PROOF_DIR.mkdir(parents=True, exist_ok=True)
+    proof = PROOF_DIR / f"{m.id}{suffix}.png"
+    page.screenshot(path=str(proof), full_page=bool(suffix))
+    return str(proof)
+
+
+def _needs_you(s: Session, m: Match, page, why: str) -> str:
+    m.status = "needs_you"
+    m.notes = (re.sub(r"(?m)^Needs you:.*\n?", "", m.notes or "") + f"\nNeeds you: {why}").strip()
+    _event(s, m, "apply", f"needs you: {why}")
+    if not page.is_closed():
+        page.close()
+    return "needs_you"
+
+
+def _auto_apply(s: Session, m: Match, page, filler, poll: float) -> str:
+    """Fill; submit only when every required field is filled and no human challenge is showing."""
+    last, stable = -1, 0
+    for n in range(40):  # about a minute to settle
+        if page.is_closed():
+            return "skipped"
+        if filler.submitted():
+            break
+        filled, todo = filler.pass_once(auto=True)
+        stable = stable + 1 if filled == last else 0
+        last = filled
+        if stable >= 3 and (filled or n >= 12):  # slow single-page apps: give an empty form ~20s
+            if filler.captcha():
+                return _needs_you(s, m, page, "captcha on the form")
+            if todo:
+                return _needs_you(s, m, page, ("fill " + ", ".join(dict.fromkeys(filler.todo_labels)))[:300])
+            if filled == 0:
+                return _needs_you(s, m, page, "helper could not fill anything")
+            _proof(page, m, "-form")  # what was sent, for your records
+            if not filler.click_submit():
+                return _needs_you(s, m, page, "no Submit button found (multi-step form?)")
+            for _ in range(int(30 / poll)):
+                page.wait_for_timeout(poll * 1000)
+                if page.is_closed() or filler.submitted():
+                    break
+            break
+        page.wait_for_timeout(poll * 1000)
+    if page.is_closed():
+        return "skipped"
+    if filler.submitted():
+        m.status, m.applied_at, m.proof_path = "applied", utcnow(), _proof(page, m)
+        _event(s, m, "applied", f"auto-submitted, {filler.filled} fields filled by the helper")
+        page.close()
+        return "applied"
+    why = "captcha after Submit" if filler.captcha() else "pressed Submit but no confirmation (form error?)"
+    return _needs_you(s, m, page, why)
+
+
+def apply_one(ctx, s: Session, m: Match, board_slugs: dict, poll: float = 1.5, timeout_min: int = 30,
+              auto: bool = False) -> str:
+    """Returns 'applied', 'skipped', 'timeout', 'closed' or (auto) 'needs_you'."""
     job, prof = m.job, m.profile
     url = apply_target(job, board_slugs)
     m.status = "applying"
@@ -473,16 +580,19 @@ def apply_one(ctx, s: Session, m: Match, board_slugs: dict, poll: float = 1.5, t
         return "closed"
     filler = FormFiller(page, build_answers(prof.data), resume_for(prof), job_in_india(job),
                         f"{job.company} – {job.title}")
+    if auto:
+        r = _auto_apply(s, m, page, filler, poll)
+        if r == "skipped":
+            m.status = "approved"
+            _event(s, m, "apply", "tab closed, skipped (still approved)")
+        return r
     deadline = time.time() + timeout_min * 60
     try:
         while time.time() < deadline:
             if page.is_closed():
                 break
             if filler.submitted():
-                PROOF_DIR.mkdir(parents=True, exist_ok=True)
-                proof = PROOF_DIR / f"{m.id}.png"
-                page.screenshot(path=str(proof), full_page=False)
-                m.status, m.applied_at, m.proof_path = "applied", utcnow(), str(proof)
+                m.status, m.applied_at, m.proof_path = "applied", utcnow(), _proof(page, m)
                 _event(s, m, "applied", f"submitted, {filler.filled} fields filled by the helper")
                 page.close()
                 return "applied"
@@ -501,10 +611,11 @@ def apply_one(ctx, s: Session, m: Match, board_slugs: dict, poll: float = 1.5, t
     return "timeout" if timed_out else "skipped"
 
 
-def run_apply(s: Session, matches: list[Match], board_slugs: dict, headless: bool = False) -> dict:
+def run_apply(s: Session, matches: list[Match], board_slugs: dict, headless: bool = False,
+              auto: bool = False) -> dict:
     from playwright.sync_api import sync_playwright
 
-    out = {"applied": 0, "skipped": 0, "timeout": 0, "closed": 0, "error": 0}
+    out = {"applied": 0, "skipped": 0, "timeout": 0, "closed": 0, "error": 0, "needs_you": 0}
     st = run_state()
     if st and st["running"]:
         raise RuntimeError(f"an apply run is already going (pid {st['pid']})")
@@ -515,7 +626,7 @@ def run_apply(s: Session, matches: list[Match], board_slugs: dict, headless: boo
             _event(s, m, "apply", "post closed on the board, skipped")
             out["closed"] += 1
     state = {"pid": os.getpid(), "running": True, "started": utcnow().isoformat(), "total": len(todo),
-             "index": 0, "current": None, "results": out}
+             "index": 0, "current": None, "results": out, "auto": auto}
     _save_state(state)
     with sync_playwright() as pw:
         ctx = launch(pw, headless)
@@ -525,7 +636,7 @@ def run_apply(s: Session, matches: list[Match], board_slugs: dict, headless: boo
                 state.update(index=i, current={"id": m.id, "company": m.job.company, "title": m.job.title})
                 _save_state(state)
                 try:
-                    r = apply_one(ctx, s, m, board_slugs)
+                    r = apply_one(ctx, s, m, board_slugs, auto=auto)
                 except Exception as e:
                     if "closed" in str(e).lower() and not ctx.pages:
                         print("browser closed, stopping")
@@ -535,6 +646,8 @@ def run_apply(s: Session, matches: list[Match], board_slugs: dict, headless: boo
                     continue
                 out[r] += 1
                 print(f"   -> {r}")
+                if auto and i < len(todo):
+                    time.sleep(6)  # don't hammer the boards
         finally:
             for m in todo:  # never leave a job stuck in "applying"
                 if m.status == "applying":

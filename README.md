@@ -41,6 +41,8 @@ Folders that start with `_` are skipped. `profiles/*` is gitignored (except the 
 | `jobagent top [-p slug] [-n 20] [--status new]` | print the best matches in the terminal |
 | `jobagent companies-check` | test that every board in `companies.yaml` still answers |
 | `jobagent apply [-p slug] [-m id] [-n N]` | open approved jobs in Chrome and fill the forms; you press Submit |
+| `jobagent apply --auto [-p slug]` | fill and submit complete forms by itself; the rest become "needs you" |
+| `jobagent apply --needs [-p slug]` | open the "needs you" jobs, filled, for you to finish |
 | `jobagent apply-preview -m ID` | dry run: show what it would fill, types nothing |
 | `jobagent serve [--host] [--port 8000]` | dashboard at http://127.0.0.1:8000 |
 
@@ -59,7 +61,9 @@ Folders that start with `_` are skipped. `profiles/*` is gitignored (except the 
 4. Required fields it left empty get an orange outline: usually CTC, LinkedIn and custom questions. Fill them, check, press the form's **Submit**.
 5. When the page says the application was received, the job moves to **Applied** with a screenshot in `data/proof/` and the date. Close the tab to skip a job (it stays Approved). 30 minutes per form max.
 
-It never presses Submit, never ticks consent/NDA/agreement boxes, never writes free-text answers. Answers come from the `apply:` block in `profile.yaml`. Set `APPLY_HELPER=false` in `.env` to hide the buttons (for example on a server). Log: `data/apply.log`.
+**Auto-apply** (the dashboard button, or `--auto`): when every required field is filled and no captcha shows, it presses Submit itself, saves the filled form as `data/proof/<id>-form.png` and the confirmation as `<id>.png`. Anything missing puts the job in **needs you** with the reason.
+
+It never submits a form with an empty required field, never solves or dodges captchas, never ticks consent/NDA/agreement boxes, never writes free-text answers. Answers come from the `apply:` block in `profile.yaml`. Set `APPLY_HELPER=false` in `.env` to hide the buttons (for example on a server). Log: `data/apply.log`.
 
 ## Dashboard
 

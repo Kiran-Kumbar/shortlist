@@ -15,7 +15,7 @@ def utcnow() -> datetime:
 
 
 # Match lifecycle shown on the dashboard.
-STATUSES = ["new", "approved", "rejected", "applying", "applied", "failed",
+STATUSES = ["new", "approved", "rejected", "applying", "needs_you", "applied", "failed",
             "interview", "offer", "closed"]
 
 

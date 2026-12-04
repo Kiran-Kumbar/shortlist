@@ -71,3 +71,13 @@ def test_submitted():
     assert looks_submitted("https://x", "Your application has been submitted.")
     assert looks_submitted("https://jobs.lever.co/x/1/thanks", "")
     assert not looks_submitted("https://x/apply", "Submit application")
+
+
+def test_legal_name_and_start_date():
+    assert text_key("Legal Name*") == "full_name"
+    assert text_key("When can you start a new role?") == "notice_period"
+
+
+def test_current_firm():
+    assert text_key("Please share the name of your current firm. *") == "current_company"
+    assert text_key("Please list your most recent Employer here.") == "current_company"

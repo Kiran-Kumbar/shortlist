@@ -43,7 +43,7 @@ def test_queue_detail_and_approve(client):
     assert r.status_code == 303
     assert "tab=new" in r.headers["location"] and "msg=" in r.headers["location"]
     page = client.get("/?p=me&tab=approved").text
-    assert 'Approved<span class="n">1</span>' in page and "Apply now" in page
+    assert 'Approved<span class="n">1</span>' in page and "Auto-apply 1" in page
     r = client.post("/match/1/status", data={"status": "applied", "notes": "via portal"})
     assert "via portal" in r.text and "applied" in r.text
     assert "approved -&gt; applied" in client.get("/activity?p=me").text or "approved -> applied" in client.get("/activity?p=me").text
@@ -59,7 +59,7 @@ def test_apply_routes(client, monkeypatch):
     r = client.post("/match/1/apply", follow_redirects=False)
     assert r.status_code == 303 and calls == [["--match", "1"]]
     assert client.post("/apply-all", data={"p": "me"}, follow_redirects=False).status_code == 303
-    assert calls[-1] == ["-p", "me"]
+    assert calls[-1] == ["-p", "me", "--auto"]
     assert client.get("/match/1/proof").status_code == 404
     assert "How Shortlist works" in client.get("/how?p=me").text
 

@@ -26,9 +26,11 @@ ul{margin:8px 0 0;padding-left:20px}li{margin:4px 0}
   <div class="step you"><div><h3>You review</h3>
     <p>Open <a href="/?p={{ profile.slug if profile else '' }}&tab=new">To review</a>. Approve what you want, drop the rest. Nothing is sent anywhere until you do.</p></div></div>
   <div class="step"><div><h3>Form gets filled <span class="pill who-tag">bot</span></h3>
-    <p>Press <b>Apply now</b> (or <code>jobagent apply</code>). Chrome opens on this PC with the real application form and fills name, email, phone, city, links, years, notice period, resume upload and the standard yes/no questions. Empty required fields get an orange outline.</p></div></div>
-  <div class="step you"><div><h3>You check and Submit</h3>
-    <p>Fill the orange fields (CTC, custom questions), read it once, press the form's own Submit. Close the tab to skip that job.</p></div></div>
+    <p>Press <b>Auto-apply</b> (works from your phone too; it runs on the PC). Chrome opens each real application form and fills name, email, phone, city, links, years, notice period, resume upload and the standard yes/no questions.</p></div></div>
+  <div class="step"><div><h3>Submitted, or saved for you <span class="pill who-tag">bot</span></h3>
+    <p>If every required field is filled and there is no captcha, it presses Submit itself and keeps a screenshot of the filled form. If something is missing (CTC, a custom question, a captcha), the job goes to <b>needs you</b> with the reason.</p></div></div>
+  <div class="step you"><div><h3>You finish the rest</h3>
+    <p>At the PC, press <b>Finish at the PC</b>. Those forms open already filled; add the missing bits and press Submit.</p></div></div>
   <div class="step"><div><h3>Proof + tracking <span class="pill who-tag">bot</span></h3>
     <p>When the page says "application received", the job moves to <b>Applied</b> with a screenshot as proof and the date. Then mark <b>Got interview</b> / <b>Got offer</b> / <b>Rejected</b> as replies come in.</p></div></div>
 </div>
@@ -37,10 +39,10 @@ ul{margin:8px 0 0;padding-left:20px}li{margin:4px 0}
   <div class="card"><h3>Daily routine</h3>
     <ul><li><code>jobagent run</code> — fetch and score (or let the schedule do it)</li>
       <li>Review the new list, approve 5–10 good fits</li>
-      <li>Approved → <b>Apply to all</b>, submit each form</li>
+      <li>Approved → <b>Auto-apply</b>, then finish the few that need you</li>
       <li>Check email; update Applied jobs</li></ul></div>
   <div class="card"><h3>What it will never do</h3>
-    <ul><li>Press Submit for you</li><li>Tick consent, NDA or agreement boxes</li>
+    <ul><li>Submit a form with an empty required field</li><li>Solve or dodge a captcha</li><li>Tick consent, NDA or agreement boxes</li>
       <li>Write answers to free-text questions</li><li>Make up experience or salary</li>
       <li>Apply on LinkedIn or enter passwords</li></ul></div>
 </div>

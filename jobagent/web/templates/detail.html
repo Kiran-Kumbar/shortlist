@@ -41,8 +41,8 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0;font-size:1
         {% if m.status == "new" %}
         <form method="post" action="/match/{{ m.id }}/status"><button class="primary" name="status" value="approved">Approve</button>
           <button class="danger" name="status" value="rejected">Not for me</button></form>
-        {% elif m.status in ("approved", "applying") and apply_helper %}
-        <form method="post" action="/match/{{ m.id }}/apply"><button class="primary">Apply now</button></form>
+        {% elif m.status in ("approved", "applying", "needs_you") and apply_helper %}
+        <form method="post" action="/match/{{ m.id }}/apply"><button class="primary">Open form at PC</button></form>
         {% endif %}
         <a class="btn" href="{{ j.url }}" target="_blank" rel="noopener">Open post ↗</a>
       </div>

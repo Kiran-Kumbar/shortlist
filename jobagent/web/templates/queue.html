@@ -31,14 +31,15 @@
 <div class="card live" role="status">
   <span class="dot" aria-hidden="true"></span>
   <div style="flex:1;min-width:0">
-    <h3>Applying now · {{ run.index }} of {{ run.total }}</h3>
-    {% if run.current %}<div class="mute" style="font-size:14px">Chrome is open on <b style="color:var(--ink)">{{ run.current.company }} – {{ run.current.title }}</b>. Fill the orange fields and press Submit, or close the tab to skip.</div>{% endif %}
+    <h3>{{ "Auto-applying" if run.auto else "Applying now" }} · {{ run.index }} of {{ run.total }}</h3>
+    {% if run.current %}<div class="mute" style="font-size:14px">Working on <b style="color:var(--ink)">{{ run.current.company }} – {{ run.current.title }}</b>.
+      {% if run.auto %}Submits by itself if every field is filled, otherwise saves it under "needs you". Don't close the Chrome window.{% else %}Fill the orange fields in Chrome and press Submit, or close the tab to skip.{% endif %}</div>{% endif %}
     <div class="bar2"><i style="width:{{ (100 * (run.index - 1) / run.total) | round if run.total else 0 }}%"></i></div>
-    <div class="faint" style="margin-top:6px">So far: {{ run.results.applied }} applied · {{ run.results.skipped }} skipped{% if run.results.closed %} · {{ run.results.closed }} closed posts{% endif %}{% if run.results.error %} · {{ run.results.error }} errors{% endif %} · this page refreshes itself</div>
+    <div class="faint" style="margin-top:6px">So far: {{ run.results.applied }} applied{% if run.results.needs_you %} · {{ run.results.needs_you }} need you{% endif %} · {{ run.results.skipped }} skipped{% if run.results.closed %} · {{ run.results.closed }} closed posts{% endif %}{% if run.results.error %} · {{ run.results.error }} errors{% endif %} · this page refreshes itself</div>
   </div>
 </div>
 {% elif run and run.finished %}
-<p class="faint" style="margin-top:14px">Last apply run finished {{ run.finished[:16].replace("T", " ") }} UTC: {{ run.results.applied }} applied, {{ run.results.skipped }} skipped{% if run.results.timeout %}, {{ run.results.timeout }} timed out{% endif %}{% if run.results.closed %}, {{ run.results.closed }} closed posts{% endif %}.</p>
+<p class="faint" style="margin-top:14px">Last apply run finished {{ run.finished[:16].replace("T", " ") }} UTC: {{ run.results.applied }} applied{% if run.results.needs_you %}, {{ run.results.needs_you }} need you{% endif %}, {{ run.results.skipped }} skipped{% if run.results.timeout %}, {{ run.results.timeout }} timed out{% endif %}{% if run.results.closed %}, {{ run.results.closed }} closed posts{% endif %}.</p>
 {% endif %}
 
 <div class="stats">
@@ -62,11 +63,21 @@
   </form>
 </div>
 
+{% set n_pending = rows | selectattr("status", "equalto", "approved") | list | length %}
+{% set n_needs = rows | selectattr("status", "equalto", "needs_you") | list | length %}
 {% if tab == "approved" and rows and apply_helper and not (run and run.running) %}
+{% if n_pending %}
 <div class="card banner">
-  <div><h3>Ready to apply</h3><div class="mute" style="font-size:14px">Opens each form in Chrome on this PC and fills it in. You check it and press Submit.</div></div>
-  <form method="post" action="/apply-all"><input type="hidden" name="p" value="{{ profile.slug }}"><button class="primary large">Apply to all {{ tab_counts.approved }}</button></form>
+  <div><h3>Ready to apply · {{ n_pending }}</h3><div class="mute" style="font-size:14px">Runs on the PC. Fills each form from your profile and submits it when nothing is missing. Forms with a captcha or a question it can't answer truthfully are saved for you.</div></div>
+  <form method="post" action="/apply-all"><input type="hidden" name="p" value="{{ profile.slug }}"><button class="primary large">Auto-apply {{ n_pending }}</button></form>
 </div>
+{% endif %}
+{% if n_needs %}
+<div class="card banner" style="background:color-mix(in srgb,var(--warn,#ff9f0a) 10%,var(--card))">
+  <div><h3>Needs you · {{ n_needs }}</h3><div class="mute" style="font-size:14px">Opens these in Chrome on the PC, already filled. You add what's missing and press Submit.</div></div>
+  <form method="post" action="/apply-needs"><input type="hidden" name="p" value="{{ profile.slug }}"><button class="large">Finish {{ n_needs }} at the PC</button></form>
+</div>
+{% endif %}
 {% endif %}
 
 {% if not rows %}
@@ -90,10 +101,12 @@
       {% if j.salary %}<span class="pill ok">{{ j.salary }}</span>{% endif %}
       {% for f in m.red_flags[:2] %}<span class="pill bad">{{ f }}</span>{% endfor %}
       {% if m.status == "applying" %}<span class="pill acc">open in Chrome now</span>
-      {% elif m.status == "approved" %}<span class="pill warn">pending</span>
+      {% elif m.status == "approved" %}<span class="pill">pending</span>
+      {% elif m.status == "needs_you" %}<span class="pill warn">needs you</span>
       {% elif m.status != "new" %}<span class="pill acc">{{ m.status }}</span>{% endif %}
       {% if m.applied_at %}<span class="pill ok">applied {{ m.applied_at.strftime("%d %b") }}</span>{% endif %}
     </div>
+    {% if m.status == "needs_you" and m.notes %}{% for line in m.notes.splitlines() if line.startswith("Needs you:") %}<div class="why" style="color:var(--warn,#c93400)">{{ line }}</div>{% endfor %}{% endif %}
     {% if m.reasons %}<div class="why">{{ m.reasons[:2] | join(" · ") }}</div>{% endif %}
   </div>
   <div class="act">
@@ -101,8 +114,8 @@
       <form method="post" action="/match/{{ m.id }}/status"><input type="hidden" name="back" value="queue">
         <button class="primary" name="status" value="approved">Approve</button>
         <button class="danger" name="status" value="rejected">Not for me</button></form>
-    {% elif m.status in ("approved", "applying") %}
-      {% if apply_helper and not (run and run.running) %}<form method="post" action="/match/{{ m.id }}/apply"><button class="primary">Apply now</button></form>{% endif %}
+    {% elif m.status in ("approved", "applying", "needs_you") %}
+      {% if apply_helper and not (run and run.running) %}<form method="post" action="/match/{{ m.id }}/apply"><button class="{{ 'small' if m.status == 'approved' else 'small primary' }}">Open at PC</button></form>{% endif %}
       <a class="btn small" href="{{ j.url }}" target="_blank" rel="noopener">Open post ↗</a>
       <form method="post" action="/match/{{ m.id }}/status"><input type="hidden" name="back" value="queue">
         <button class="small good" name="status" value="applied">Mark applied</button>

@@ -115,8 +115,11 @@ def _board_slugs() -> dict:
 @app.command()
 def apply(profile: str = typer.Option(None, "--profile", "-p"),
           match: int = typer.Option(None, "--match", "-m", help="only this match id"),
-          limit: int = typer.Option(None, "-n", help="at most this many jobs")):
-    """Open each approved job's form in Chrome, fill it from the profile; you review and press Submit."""
+          limit: int = typer.Option(None, "-n", help="at most this many jobs"),
+          auto: bool = typer.Option(False, "--auto", help="submit by itself when every required field is filled"),
+          needs: bool = typer.Option(False, "--needs", help="only the jobs saved as 'needs you'")):
+    """Open approved jobs in Chrome and fill them from the profile. Default: you press Submit.
+    --auto: submits complete forms itself; anything missing (CTC, captcha, custom question) is saved as 'needs you'."""
     from .apply import run_apply
 
     s = _setup()
@@ -124,14 +127,15 @@ def apply(profile: str = typer.Option(None, "--profile", "-p"),
         rows = [m for m in [s.get(Match, match)] if m]
     else:
         ids = [p.id for p in active_profiles(s, profile)]
-        rows = s.scalars(select(Match).where(Match.profile_id.in_(ids), Match.status == "approved")).all()
+        rows = s.scalars(select(Match).where(Match.profile_id.in_(ids), Match.status == ("needs_you" if needs else "approved"))).all()
         rows.sort(key=lambda m: m.score, reverse=True)
     rows = rows[:limit] if limit else rows
     if not rows:
         typer.echo("nothing approved. Approve jobs on the dashboard first.")
         raise typer.Exit()
-    typer.echo(f"{len(rows)} job(s). Each opens in Chrome: check the form, press Submit, or close the tab to skip.")
-    typer.echo(json.dumps(run_apply(s, rows, _board_slugs()), indent=2))
+    typer.echo(f"{len(rows)} job(s). " + ("Auto mode: complete forms are submitted, the rest saved as 'needs you'."
+               if auto else "Each opens in Chrome: check the form, press Submit, or close the tab to skip."))
+    typer.echo(json.dumps(run_apply(s, rows, _board_slugs(), auto=auto), indent=2))
 
 
 @app.command("apply-preview")

@@ -71,7 +71,7 @@ def _ctx(request, s, p, **kw):
 
 
 QUEUE_TABS = {
-    "new": ["new"], "approved": ["approved", "applying"], "applied": ["applied", "interview", "offer"],
+    "new": ["new"], "approved": ["approved", "applying", "needs_you"], "applied": ["applied", "interview", "offer"],
     "rejected": ["rejected", "failed", "closed"],
 }
 
@@ -142,7 +142,7 @@ def _spawn(args: list[str]):
 @app.post("/match/{mid}/apply")
 def apply_match(mid: int, s=Depends(db)):
     m = s.get(Match, mid)
-    if not m or m.status not in ("approved", "applying"):
+    if not m or m.status not in ("approved", "applying", "needs_you"):
         raise HTTPException(400, "Only approved jobs can be applied to")
     _spawn(["--match", str(mid)])
     msg = quote(f"Opening {m.job.company} form in Chrome. Check it, then press Submit there.")
@@ -154,8 +154,18 @@ def apply_all(p: str = Form(...), s=Depends(db)):
     prof = _profile(s, p)
     if not prof:
         raise HTTPException(404)
-    _spawn(["-p", prof.slug])
-    msg = quote("Chrome is opening the approved jobs one by one. Submit each form, or close the tab to skip.")
+    _spawn(["-p", prof.slug, "--auto"])
+    msg = quote("Auto-apply started on the PC. Complete forms get submitted; the rest are saved as 'needs you'.")
+    return RedirectResponse(f"/?p={prof.slug}&tab=approved&msg={msg}", status_code=303)
+
+
+@app.post("/apply-needs")
+def apply_needs(p: str = Form(...), s=Depends(db)):
+    prof = _profile(s, p)
+    if not prof:
+        raise HTTPException(404)
+    _spawn(["-p", prof.slug, "--needs"])
+    msg = quote("Opening the forms that need you in Chrome on the PC. Fill the orange fields, press Submit.")
     return RedirectResponse(f"/?p={prof.slug}&tab=approved&msg={msg}", status_code=303)
 
 
