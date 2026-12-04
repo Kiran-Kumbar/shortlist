@@ -183,7 +183,7 @@ def _deliver(o: Outreach, prof: Profile):
     msg.add_attachment(resume.read_bytes(), maintype="application", subtype="pdf",
                        filename=f"{prof.name.replace(' ', '_')}_Resume.pdf")
     with smtplib.SMTP_SSL("smtp.gmail.com", 465, context=ssl.create_default_context(), timeout=30) as smtp:
-        smtp.login(sender(prof), st.gmail_app_password)
+        smtp.login(sender(prof), st.gmail_app_password.replace(" ", ""))
         smtp.send_message(msg)
 
 
@@ -241,7 +241,7 @@ def check_replies(s: Session, prof: Profile) -> dict:
     if not rows or can_send(prof):
         return out
     with imaplib.IMAP4_SSL("imap.gmail.com", timeout=30) as im:
-        im.login(sender(prof), st.gmail_app_password)
+        im.login(sender(prof), st.gmail_app_password.replace(" ", ""))
         im.select("INBOX", readonly=True)
         for o in rows:
             d = o.sent_at

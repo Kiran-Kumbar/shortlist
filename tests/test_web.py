@@ -74,11 +74,39 @@ def test_bad_status_rejected(client):
     assert client.get("/match/999").status_code == 404
 
 
-def test_basic_auth(client, monkeypatch):
+def test_login_page_and_sessions(client, monkeypatch, tmp_path):
     from jobagent import config
+    from jobagent.web import app as web
 
-    monkeypatch.setenv("DASHBOARD_PASSWORD", "pw")
+    monkeypatch.setattr(web, "ROOT", tmp_path)
+    monkeypatch.setenv("DASHBOARD_PASSWORD", "test-pass-1")
     config.get_settings.cache_clear()
-    assert client.get("/").status_code == 401
-    assert client.get("/", auth=("admin", "pw")).status_code == 200
-    assert client.get("/health", auth=("admin", "pw")).json()["ok"]
+    r = client.get("/emails?tab=sent", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/login?next=/emails%3Ftab%3Dsent"
+    assert "WWW-Authenticate" not in r.headers  # no browser pop-up
+    page = client.get("/login?next=/emails")
+    assert page.status_code == 200 and 'name="password"' in page.text
+    bad = client.post("/login", data={"username": "admin", "password": "nope", "next": "/"}, follow_redirects=False)
+    assert "error=1" in bad.headers["location"] and "shortlist_session" not in bad.cookies
+    assert client.post("/match/1/status", data={"status": "approved"}, follow_redirects=False).status_code == 303
+    # phone and laptop both sign in and stay signed in
+    from fastapi.testclient import TestClient
+    phone = TestClient(web.app)
+    for c in (client, phone):
+        r = c.post("/login", data={"username": "admin", "password": "test-pass-1", "next": "/emails"}, follow_redirects=False)
+        assert r.status_code == 303 and r.headers["location"] == "/emails"
+    assert client.get("/").status_code == 200 and phone.get("/").status_code == 200
+    assert "Log out" in client.get("/").text
+    # outside links are ignored
+    r = phone.post("/login", data={"username": "admin", "password": "test-pass-1", "next": "//evil.com"}, follow_redirects=False)
+    assert r.headers["location"] == "/"
+    # logging out one device leaves the other signed in
+    phone.get("/logout")
+    assert phone.get("/", follow_redirects=False).status_code == 303
+    assert client.get("/").status_code == 200
+    # a new password signs every device out
+    monkeypatch.setenv("DASHBOARD_PASSWORD", "changed")
+    config.get_settings.cache_clear()
+    assert client.get("/", follow_redirects=False).status_code == 303
+    assert TestClient(web.app).get("/health", auth=("admin", "changed")).json()["ok"]
+

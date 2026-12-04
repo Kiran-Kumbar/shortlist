@@ -1,7 +1,10 @@
 """Dashboard: job list, job detail with copy-ready details, HR emails, activity.
 One profile at a time, switch with ?p=slug."""
 
+import hashlib
+import hmac
 import secrets
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import quote
@@ -13,7 +16,7 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy import func, select
 
 from .. import outreach as mail
-from ..config import get_settings
+from ..config import ROOT, get_settings
 from ..db import init_db, new_session
 from ..details import details
 from ..models import STATUSES, Event, Match, Outreach, Profile, utcnow
@@ -23,14 +26,48 @@ templates = Jinja2Templates(directory=HERE / "templates")
 security = HTTPBasic(auto_error=False)
 
 
-def auth(creds: HTTPBasicCredentials | None = Depends(security)):
+SESSION_COOKIE = "shortlist_session"
+SESSION_DAYS = 60
+OPEN_PATHS = {"/login", "/logout"}
+
+
+def _session_key() -> bytes:
+    """Random key kept in data/ so logins survive a restart. Delete the file to log every device out."""
+    f = ROOT / "data" / ".session_key"
+    if not f.is_file():
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(secrets.token_hex(32), encoding="utf-8")
+    return f.read_text(encoding="utf-8").strip().encode()
+
+
+def _token() -> str:
+    """Same token on every device. Changing the user or password logs every device out."""
     st = get_settings()
-    if not st.dashboard_password:
-        return  # local use; set DASHBOARD_PASSWORD before exposing it
-    ok = creds and secrets.compare_digest(creds.username, st.dashboard_user) \
-        and secrets.compare_digest(creds.password, st.dashboard_password)
-    if not ok:
-        raise HTTPException(401, headers={"WWW-Authenticate": "Basic"})
+    return hmac.new(_session_key(), f"{st.dashboard_user}:{st.dashboard_password}".encode(), hashlib.sha256).hexdigest()
+
+
+def _logged_in(request: Request, creds: HTTPBasicCredentials | None) -> bool:
+    st = get_settings()
+    cookie = request.cookies.get(SESSION_COOKIE, "")
+    if cookie and secrets.compare_digest(cookie, _token()):
+        return True
+    return bool(creds and secrets.compare_digest(creds.username, st.dashboard_user)
+                and secrets.compare_digest(creds.password, st.dashboard_password))
+
+
+def auth(request: Request, creds: HTTPBasicCredentials | None = Depends(security)):
+    if not get_settings().dashboard_password or request.url.path in OPEN_PATHS:
+        return  # no password set: local use only
+    if _logged_in(request, creds):
+        return
+    if request.url.path == "/health":
+        raise HTTPException(401)
+    nxt = request.url.path + (f"?{request.url.query}" if request.url.query else "")
+    raise HTTPException(303, headers={"Location": f"/login?next={quote(nxt)}"})
+
+
+def _safe_next(nxt: str) -> str:
+    return nxt if nxt.startswith("/") and not nxt.startswith("//") and not nxt.startswith("/\\") else "/"
 
 
 def db():
@@ -59,7 +96,8 @@ def _profile(s, slug: str | None) -> Profile | None:
 
 def _ctx(request, s, p, **kw):
     profiles = s.scalars(select(Profile).where(Profile.active.is_(True)).order_by(Profile.id)).all()
-    return {"profile": p, "profiles": profiles, "statuses": STATUSES, **kw}
+    return {"profile": p, "profiles": profiles, "statuses": STATUSES,
+            "logout": bool(get_settings().dashboard_password), **kw}
 
 
 QUEUE_TABS = {
@@ -230,3 +268,31 @@ def activity(request: Request, p: str | None = None, s=Depends(db)):
 def health(s=Depends(db)):
     last = s.scalars(select(Event).where(Event.kind == "find").order_by(Event.id.desc())).first()
     return {"ok": True, "last_find": last.created_at.isoformat() if last else None}
+
+
+@app.get("/login", response_class=HTMLResponse)
+def login_page(request: Request, next: str = "/", error: str = ""):
+    if not get_settings().dashboard_password or _logged_in(request, None):
+        return RedirectResponse(_safe_next(next), status_code=303)
+    return templates.TemplateResponse(request, "login.html", {"next": _safe_next(next), "error": error,
+                                                              "user": get_settings().dashboard_user})
+
+
+@app.post("/login")
+def login(request: Request, username: str = Form(""), password: str = Form(""), next: str = Form("/")):
+    st = get_settings()
+    ok = secrets.compare_digest(username.strip().encode(), st.dashboard_user.encode())         and secrets.compare_digest(password.encode(), st.dashboard_password.encode())
+    if not ok:
+        time.sleep(1)  # slows down password guessing
+        return RedirectResponse(f"/login?next={quote(_safe_next(next))}&error=1", status_code=303)
+    r = RedirectResponse(_safe_next(next), status_code=303)
+    https = request.headers.get("x-forwarded-proto", request.url.scheme) == "https"
+    r.set_cookie(SESSION_COOKIE, _token(), max_age=SESSION_DAYS * 86400, httponly=True, samesite="lax", secure=https)
+    return r
+
+
+@app.get("/logout")
+def logout():
+    r = RedirectResponse("/login", status_code=303)
+    r.delete_cookie(SESSION_COOKIE)
+    return r

@@ -41,7 +41,7 @@ pre{font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;backgroun
 .logo{width:26px;height:26px;border-radius:7px;background:linear-gradient(180deg,var(--acc-2),var(--acc));display:grid;place-items:center;box-shadow:0 4px 12px -4px var(--glow)}
 .nav{display:flex;gap:2px}.nav a{color:var(--mute);padding:6px 12px;border-radius:8px;font-size:14px;font-weight:500;transition:color .15s,background-color .15s}
 .nav a:hover{text-decoration:none;color:var(--ink);background:var(--fill)}.nav a.on{color:var(--ink);background:var(--fill)}
-.who{margin-left:auto}
+.who{margin-left:auto}.out{margin-left:auto;font-size:14px;color:var(--mute);white-space:nowrap}.who+.out{margin-left:0}
 
 main{max-width:1080px;margin:0 auto;padding:32px 16px 80px;animation:page-in .5s var(--ease) backwards}
 @keyframes page-in{from{opacity:0;transform:translateY(10px) scale(.99);filter:blur(6px)}to{opacity:1;transform:none;filter:none}}
@@ -121,6 +121,7 @@ select:focus,input:focus,textarea:focus{outline:none;border-color:var(--acc);box
     {% for pr in profiles %}<option value="{{ pr.slug }}" {% if profile and pr.id == profile.id %}selected{% endif %}>{{ pr.name }}</option>{% endfor %}
   </select></form>
   {% endif %}
+  {% if logout %}<a class="out" href="/logout">Log out</a>{% endif %}
 </div></header>
 <main>
 {% if request.query_params.get('msg') %}<div class="toast" role="status">{{ request.query_params.get('msg') }}</div>{% endif %}
