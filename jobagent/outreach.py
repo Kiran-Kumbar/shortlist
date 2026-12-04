@@ -205,23 +205,62 @@ def sent_last_day(s: Session) -> int:
         Outreach.status.in_(SENT_LIKE), Outreach.sent_at >= since)) or 0
 
 
-def takes_mail(domain: str) -> bool:
-    """False only when DNS says the domain has no mail server. Unknown (offline) counts as True."""
+class NoMailbox(Exception):
+    """The company's mail server said this address does not exist. Nothing was sent."""
+
+
+def mail_hosts(domain: str) -> list[str] | None:
+    """MX hosts, best first. [] = domain takes no mail. None = could not look it up."""
     try:
         r = httpx.get("https://cloudflare-dns.com/dns-query", params={"name": domain, "type": "MX"},
                       headers={"accept": "application/dns-json"}, timeout=10).json()
     except Exception:
-        return True
+        return None
     if r.get("Status") == 3:  # NXDOMAIN
-        return False
-    return any(a.get("type") == 15 for a in r.get("Answer") or []) or r.get("Status") != 0
+        return []
+    if r.get("Status") != 0:
+        return None
+    mx = sorted((int(a["data"].split()[0]), a["data"].split()[1].rstrip("."))
+                for a in r.get("Answer") or [] if a.get("type") == 15 and len(a["data"].split()) == 2)
+    return [h for _, h in mx if h]
+
+
+MISSING = re.compile(r"5\.1\.[01]|does not exist|no such user|user unknown|unknown user|mailbox unavailable|"
+                     r"recipient (address )?rejected|address rejected|not found|invalid recipient|no mailbox", re.I)
+
+
+def mailbox_status(addr: str) -> tuple[str, str]:
+    """Ask the company's mail server whether the mailbox exists, without sending anything.
+    ("ok"|"missing"|"unknown", detail). Servers that block home IPs or accept every address give "unknown"."""
+    domain = addr.partition("@")[2]
+    hosts = mail_hosts(domain)
+    if hosts == []:
+        return "missing", f"{domain} has no mail server"
+    if not hosts:
+        return "unknown", "DNS lookup failed"
+    for host in hosts[:2]:
+        try:
+            with smtplib.SMTP(host, 25, timeout=20) as smtp:
+                smtp.ehlo("localhost")
+                smtp.mail("")
+                code, msg = smtp.rcpt(addr)
+                text = msg.decode("utf-8", "replace").replace(chr(10), " ")[:200]
+                if 200 <= code < 300:
+                    fake, _ = smtp.rcpt(f"no-such-person-7q3x9@{domain}")
+                    return ("unknown", "server accepts any address") if 200 <= fake < 300 else ("ok", text)
+                if code >= 550 and MISSING.search(text) and not re.search(r"spam|block|reputation|policy|5\.7\.", text, re.I):
+                    return "missing", f"{code} {text}"
+                return "unknown", f"{code} {text}"
+        except Exception as e:  # port 25 blocked, timeout
+            last = f"{type(e).__name__}: {e}"[:200]
+    return "unknown", last
 
 
 def _deliver(o: Outreach, prof: Profile):
     st = get_settings()
-    domain = o.to_email.partition("@")[2]
-    if not takes_mail(domain):
-        raise ValueError(f"{domain} has no mail server, not sent")
+    state, detail = mailbox_status(o.to_email)
+    if state == "missing":
+        raise NoMailbox(detail)
     msg = EmailMessage()
     msg["From"] = formataddr((prof.name, sender(prof)))
     msg["To"] = o.to_email
@@ -250,6 +289,8 @@ def send(s: Session, o: Outreach) -> str:
     try:
         _deliver(o, o.profile)
         o.status, o.sent_at, o.error = "sent", utcnow(), ""
+    except NoMailbox as e:  # checked before sending: no bounce, does not use the daily limit
+        o.status, o.error = "skipped", f"address does not exist, not sent ({e})"[:500]
     except Exception as e:  # SMTP auth, network, refused address
         o.status, o.error = "failed", str(e)[:500]
         log.warning("email to %s failed: %s", o.to_email, e)
@@ -261,13 +302,13 @@ def send(s: Session, o: Outreach) -> str:
 
 
 def send_due(s: Session, profiles: list[Profile]) -> dict:
-    out = {"sent": 0, "failed": 0, "held": ""}
+    out = {"sent": 0, "failed": 0, "skipped": 0, "held": ""}
     ids = [p.id for p in profiles]
     drafts = s.scalars(select(Outreach).where(Outreach.profile_id.in_(ids), Outreach.status == "draft")).all()
     drafts.sort(key=lambda o: o.match.score if o.match else 0, reverse=True)
     for o in drafts:
         r = send(s, o)
-        if r in ("sent", "failed"):
+        if r in ("sent", "failed", "skipped"):
             out[r] += 1
         elif "daily limit" in r or "GMAIL_APP_PASSWORD" in r:
             out["held"] = r

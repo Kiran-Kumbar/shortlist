@@ -119,13 +119,38 @@ def test_add_lead_saves_job_and_drafts_once(setup):
     assert mail.add_lead(s, p, "X", "Y", "https://x", "privacy@x.com")[0] is None
 
 
-def test_no_mail_server_fails_without_sending(setup, monkeypatch):
+def test_missing_mailbox_is_skipped_without_sending(setup, monkeypatch):
     from jobagent import config
 
     s, p = setup
     mail.draft_new(s, p, min_score=0)
     monkeypatch.setenv("GMAIL_APP_PASSWORD", "app-pass")
     config.get_settings.cache_clear()
-    monkeypatch.setattr(mail, "takes_mail", lambda d: False)
-    o = s.query(Outreach).first()
-    assert mail.send(s, o) == "failed" and "no mail server" in o.error
+    monkeypatch.setattr(mail, "mailbox_status", lambda a: ("missing", "550 5.1.1 does not exist"))
+    monkeypatch.setattr(mail.smtplib, "SMTP_SSL", lambda *a, **k: pytest.fail("must not send"))
+    r = mail.send_due(s, [p])
+    assert r["skipped"] == 3 and r["sent"] == 0
+    assert all(o.status == "skipped" and "does not exist" in o.error for o in s.query(Outreach))
+    assert mail.sent_last_day(s) == 0  # no bounce, daily limit untouched
+
+
+def test_mailbox_check_reads_server_answers(monkeypatch):
+    class Fake:
+        def __init__(self, answers): self.answers = list(answers)
+        def __call__(self, *a, **k): return self
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def ehlo(self, *a): pass
+        def mail(self, *a): pass
+        def rcpt(self, addr): return self.answers.pop(0)
+
+    monkeypatch.setattr(mail, "mail_hosts", lambda d: ["mx.example"])
+    cases = [([(550, b"5.1.1 The email account that you tried to reach does not exist")], "missing"),
+             ([(250, b"OK"), (550, b"5.1.1 no such user")], "ok"),
+             ([(250, b"OK"), (250, b"OK")], "unknown"),  # accepts anything
+             ([(550, b"5.7.1 blocked using Spamhaus")], "unknown")]  # blocks home IPs, says nothing
+    for answers, want in cases:
+        monkeypatch.setattr(mail.smtplib, "SMTP", Fake(answers))
+        assert mail.mailbox_status("hr@x.com")[0] == want
+    monkeypatch.setattr(mail, "mail_hosts", lambda d: [])
+    assert mail.mailbox_status("hr@x.com")[0] == "missing"

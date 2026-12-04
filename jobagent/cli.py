@@ -118,6 +118,16 @@ def outreach(profile: str = typer.Option(None, "--profile", "-p"),
     typer.echo(json.dumps(run_outreach(s, active_profiles(s, profile), send_now=False if drafts_only else None), indent=2))
 
 
+@app.command("check-email")
+def check_email(addresses: list[str]):
+    """Ask each company's mail server if the mailbox exists. Sends nothing."""
+    from .outreach import mailbox_status
+
+    for a in addresses:
+        state, detail = mailbox_status(a.strip().lower())
+        typer.echo(f"{state:8} {a}  {detail[:120]}")
+
+
 @app.command("add-lead")
 def add_lead_cmd(company: str, title: str, url: str, email: str,
                  location: str = typer.Option("", "--location"), description: str = typer.Option("", "--description"),
