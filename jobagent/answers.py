@@ -94,6 +94,19 @@ def ensure(s, prof: Profile) -> list[Answer]:
     return s.scalars(select(Answer).where(Answer.profile_id == prof.id).order_by(Answer.position, Answer.id)).all()
 
 
+KNOWN = {"aws": "AWS", "llm": "LLM", "llms": "LLMs", "ai": "AI", "api": "API", "apis": "APIs", "sql": "SQL",
+         "ci/cd": "CI/CD", "rag": "RAG", "ml": "ML", "javascript": "JavaScript", "typescript": "TypeScript",
+         "node.js": "Node.js", "next.js": "Next.js", "react": "React", "docker": "Docker", "postgresql": "PostgreSQL",
+         "fastapi": "FastAPI", "python": "Python", "nestjs": "NestJS", "redis": "Redis", "linux": "Linux",
+         "kubernetes": "Kubernetes", "supabase": "Supabase", "ai agents": "AI agents", "mongodb": "MongoDB"}
+
+
+def nice_skills(p: dict, keys: list[str]) -> list[str]:
+    """Matched skill keys in the profile's own spelling, else a known spelling, else as is."""
+    nice = {x.lower(): x for x in _all_skills(p)}
+    return [nice.get(k.lower()) or KNOWN.get(k.lower()) or " ".join(KNOWN.get(w, w) for w in k.split()) for k in keys]
+
+
 def _city(loc: str) -> str:
     first = re.split(r"[,/;|]| or ", loc or "")[0].strip()
     return first.title() if first and not re.search(r"remote|india|anywhere", first, re.I) else "the office location"
@@ -102,10 +115,7 @@ def _city(loc: str) -> str:
 def fill(text: str, m: Match | None) -> str:
     if not m:
         return text
-    nice = {x.lower(): x for x in _all_skills(m.profile.data)}
-    up = {"ai", "llm", "llms", "api", "apis", "aws", "sql", "ci/cd", "rag", "ml"}
-    skills = [nice.get(k.lower()) or " ".join(w.upper() if w in up else w for w in k.split())
-              for k in (m.matched_skills or [])][:3]
+    skills = nice_skills(m.profile.data, m.matched_skills or [])[:3]
     if not skills:
         skills = _all_skills(m.profile.data)[:3]
     for k, v in {"{company}": m.job.company, "{role}": m.job.title.strip(), "{skills}": _join(skills),

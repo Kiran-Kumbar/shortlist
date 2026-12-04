@@ -19,12 +19,14 @@ from email.message import EmailMessage
 from email.utils import formataddr, make_msgid
 from pathlib import Path
 
+import httpx
 import yaml
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .config import get_settings
-from .models import Event, Match, Outreach, Profile, utcnow
+from .models import Event, Job, Match, Outreach, Profile, utcnow
+from .scoring import rule_score
 
 log = logging.getLogger(__name__)
 
@@ -91,7 +93,8 @@ def compose(p: dict, m: Match) -> tuple[str, str]:
     exp = (p.get("experience") or [{}])[0]
     head = p.get("headline", "Software Engineer")
     art = "an" if head[:1].upper() in "AEIOU" else "a"
-    skills = (m.matched_skills or [])[:5]
+    from .answers import nice_skills
+    skills = nice_skills(p, m.matched_skills or [])[:5]
     years = p.get("years_experience")
 
     me = f"I'm {art} {head}" + (f" with {years} years of experience" if years is not None else "")
@@ -106,7 +109,7 @@ def compose(p: dict, m: Match) -> tuple[str, str]:
     if projects:
         lines += ["", "Recent work:"] + [f"- {x}" for x in projects]
     facts = [x for x in (f"Notice period: {a['notice_period']}" if a.get("notice_period") else "",
-                         f"Based in {a['city']}" if a.get("city") else "",
+                         f"based in {a['city']}" if a.get("city") else "",
                          "open to relocate" if str(a.get("willing_to_relocate", "")).lower() == "yes" else "") if x]
     lines += ["", "My resume is attached." + (f" {', '.join(facts)}." if facts else ""),
               f"Job post: {j.url}", "", "Thank you for your time.", "", p.get("name", "")]
@@ -147,6 +150,37 @@ def draft_new(s: Session, prof: Profile, min_score: int | None = None, by_compan
     return n
 
 
+def add_lead(s: Session, prof: Profile, company: str, title: str, url: str, email: str,
+             location: str = "", description: str = "") -> tuple[Outreach | None, str]:
+    """A job found by hand (a post that prints an HR email). Saves the job, scores it, drafts the email."""
+    email = email.strip().lower()
+    if not valid_email(email):
+        return None, f"{email} is not an address we email"
+    url = url.strip()
+    job = s.scalar(select(Job).where(Job.source == "web", Job.external_id == url))
+    if not job:
+        now = utcnow()
+        from .sources.base import fingerprint
+        job = Job(source="web", external_id=url, fingerprint=fingerprint(company, title, location),
+                  company=company.strip(), title=title.strip()[:300], location=location.strip()[:300], url=url,
+                  description=description or f"{title} at {company}. Apply: {email}", first_seen=now, last_seen=now)
+        s.add(job)
+        s.flush()
+    m = s.scalar(select(Match).where(Match.profile_id == prof.id, Match.job_id == job.id))
+    if not m:
+        rr = rule_score(job, prof.data)
+        if not rr.passed:
+            s.rollback()
+            return None, "skipped: " + "; ".join(rr.reasons[:2] or ["does not fit the profile"])
+        m = Match(profile_id=prof.id, job_id=job.id, rule_score=rr.score, reasons=rr.reasons,
+                  matched_skills=rr.matched, missing_skills=rr.missing, min_years=rr.min_years, status="approved")
+        s.add(m)
+        s.flush()
+    o = add_draft(s, prof, m, email, "post")
+    s.commit()
+    return o, "drafted" if o else f"{email} was already emailed"
+
+
 # ---------- sending ---------------------------------------------------------------------------
 
 def sender(prof: Profile) -> str:
@@ -171,8 +205,23 @@ def sent_last_day(s: Session) -> int:
         Outreach.status.in_(SENT_LIKE), Outreach.sent_at >= since)) or 0
 
 
+def takes_mail(domain: str) -> bool:
+    """False only when DNS says the domain has no mail server. Unknown (offline) counts as True."""
+    try:
+        r = httpx.get("https://cloudflare-dns.com/dns-query", params={"name": domain, "type": "MX"},
+                      headers={"accept": "application/dns-json"}, timeout=10).json()
+    except Exception:
+        return True
+    if r.get("Status") == 3:  # NXDOMAIN
+        return False
+    return any(a.get("type") == 15 for a in r.get("Answer") or []) or r.get("Status") != 0
+
+
 def _deliver(o: Outreach, prof: Profile):
     st = get_settings()
+    domain = o.to_email.partition("@")[2]
+    if not takes_mail(domain):
+        raise ValueError(f"{domain} has no mail server, not sent")
     msg = EmailMessage()
     msg["From"] = formataddr((prof.name, sender(prof)))
     msg["To"] = o.to_email

@@ -118,6 +118,19 @@ def outreach(profile: str = typer.Option(None, "--profile", "-p"),
     typer.echo(json.dumps(run_outreach(s, active_profiles(s, profile), send_now=False if drafts_only else None), indent=2))
 
 
+@app.command("add-lead")
+def add_lead_cmd(company: str, title: str, url: str, email: str,
+                 location: str = typer.Option("", "--location"), description: str = typer.Option("", "--description"),
+                 profile: str = typer.Option(None, "--profile", "-p")):
+    """A job post found on the web that prints an HR email: save it and draft the email (not sent)."""
+    from .outreach import add_lead
+
+    s = _setup()
+    for prof in active_profiles(s, profile):
+        o, msg = add_lead(s, prof, company, title, url, email, location, description)
+        typer.echo(f"{prof.slug}: {company} - {title} -> {email}: {msg}" + (f" (score {o.match.score})" if o else ""))
+
+
 @app.command()
 def daily(profile: str = typer.Option(None, "--profile", "-p")):
     """run + outreach: what the Windows scheduled task calls once a day."""

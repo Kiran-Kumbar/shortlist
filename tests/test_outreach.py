@@ -104,3 +104,28 @@ def test_details_lists_missing_fields(profile_data):
     keys = dict(rows)
     assert keys["Full name"] == "Test Person" and keys["First name"] == "Test" and keys["Phone"] == "1"
     assert "LinkedIn" in missing and "Current CTC" in missing
+
+
+def test_add_lead_saves_job_and_drafts_once(setup):
+    s, p = setup
+    desc = "Full Stack Engineer, Bengaluru. Node.js NestJS PostgreSQL React TypeScript Docker AWS, 2+ years."
+    o, msg = mail.add_lead(s, p, "Leadco", "Full Stack Engineer", "https://leadco.in/jobs/1", "HR@Leadco.in",
+                           "Bengaluru", desc)
+    assert msg == "drafted" and o.to_email == "hr@leadco.in" and o.match.job.source == "web"
+    assert "Full Stack Engineer" in o.subject and "https://leadco.in/jobs/1" in o.body
+    o2, msg = mail.add_lead(s, p, "Leadco", "Full Stack Engineer", "https://leadco.in/jobs/1", "hr@leadco.in",
+                            "Bengaluru", desc)
+    assert o2 is None and "already" in msg
+    assert mail.add_lead(s, p, "X", "Y", "https://x", "privacy@x.com")[0] is None
+
+
+def test_no_mail_server_fails_without_sending(setup, monkeypatch):
+    from jobagent import config
+
+    s, p = setup
+    mail.draft_new(s, p, min_score=0)
+    monkeypatch.setenv("GMAIL_APP_PASSWORD", "app-pass")
+    config.get_settings.cache_clear()
+    monkeypatch.setattr(mail, "takes_mail", lambda d: False)
+    o = s.query(Outreach).first()
+    assert mail.send(s, o) == "failed" and "no mail server" in o.error

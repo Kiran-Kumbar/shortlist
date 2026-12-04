@@ -38,7 +38,7 @@ companies:
   - {name: Meesho, ats: lever, slug: meesho}
   - {name: Zeta, ats: lever, slug: zeta, email: careers@zeta.tech}
   - {name: Paytm, ats: lever, slug: paytm}
-  - {name: Hevo Data, ats: lever, slug: hevodata, email: careers@hevodata.com}
+  - {name: Hevo Data, ats: lever, slug: hevodata}  # careers@hevodata.com bounced 2026-12-04
   - {name: FamPay, ats: lever, slug: fampay}
   - {name: Spotify, ats: lever, slug: spotify}
 
