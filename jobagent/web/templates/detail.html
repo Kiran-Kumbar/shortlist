@@ -16,7 +16,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0;font-size:1
 @media(max-width:860px){.grid{grid-template-columns:1fr}.side{position:static}.side{order:-1}}
 </style>{% endblock %}
 {% block body %}
-<a href="/?p={{ profile.slug }}&tab={{ 'new' if m.status == 'new' else 'approved' if m.status == 'approved' else 'applied' if m.status in ('applied','interview','offer') else 'rejected' }}">‹ Back</a>
+<a href="/?p={{ profile.slug }}&tab={{ 'new' if m.status == 'new' else 'approved' if m.status == 'approved' else 'needs' if m.status in ('needs_you','applying') else 'applied' if m.status in ('applied','interview','offer') else 'rejected' }}">‹ Back</a>
 <div class="hero">
   <div class="ring big {{ 'hi' if m.score >= 75 else 'mid' if m.score >= 60 }}" style="--v:{{ m.score }}"><b>{{ m.score }}</b></div>
   <div>
@@ -80,7 +80,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0;font-size:1
           <button class="danger" name="status" value="rejected">Not for me</button></form>
         {% endif %}
       </div>
-      {% if m.status in ("new", "approved") %}
+      {% if m.status in ("new", "approved", "needs_you") %}
       <form method="post" action="/match/{{ m.id }}/status"><button class="good" style="width:100%;justify-content:center" name="status" value="applied">I applied ✓</button></form>
       {% endif %}
       {% if m.applied_at %}<div class="faint">Applied {{ m.applied_at.strftime("%d %b %Y, %H:%M") }} UTC</div>{% endif %}

@@ -102,7 +102,7 @@ def _ctx(request, s, p, **kw):
 
 
 QUEUE_TABS = {
-    "new": ["new"], "approved": ["approved"], "applied": ["applied", "interview", "offer"],
+    "new": ["new"], "approved": ["approved"], "needs": ["needs_you", "applying"], "applied": ["applied", "interview", "offer"],
     "rejected": ["rejected", "failed", "closed"],
 }
 

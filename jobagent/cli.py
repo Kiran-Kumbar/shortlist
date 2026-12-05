@@ -141,6 +141,97 @@ def add_lead_cmd(company: str, title: str, url: str, email: str,
         typer.echo(f"{prof.slug}: {company} - {title} -> {email}: {msg}" + (f" (score {o.match.score})" if o else ""))
 
 
+def _board_slugs() -> dict:
+    return {c.name.lower(): c.slug for c in load_companies(get_settings().companies_file)}
+
+
+def auto_picks(s, profs, limit: int, min_score: int, sources: set[str]) -> list[Match]:
+    """Best open jobs not yet tried: good score, a known form, no red flags, newest boards first."""
+    from .models import Job
+
+    ids = [p.id for p in profs]
+    rows = s.scalars(select(Match).join(Job).where(
+        Match.profile_id.in_(ids), Match.status.in_(("new", "approved")),
+        Job.is_open.is_(True), Job.source.in_(sources))).all()
+    done = {(m.profile_id, m.job.company.lower(), m.job.title.lower()) for m in s.scalars(select(Match).join(Job).where(
+        Match.profile_id.in_(ids), Match.status.in_(("applying", "needs_you", "applied", "interview", "offer"))))}
+    rows = [m for m in rows if m.score >= min_score and not m.red_flags
+            and (m.profile_id, m.job.company.lower(), m.job.title.lower()) not in done]  # same role posted twice
+    rows.sort(key=lambda m: (m.status != "approved", -m.score))  # ones you saved first
+    return rows[:limit]
+
+
+def applied_today(s) -> int:
+    from datetime import datetime, timezone
+
+    from .models import Event
+
+    midnight = datetime.now().astimezone().replace(hour=0, minute=0, second=0, microsecond=0)
+    start = midnight.astimezone(timezone.utc).replace(tzinfo=None)  # events are stored in UTC
+    return len(s.scalars(select(Event).where(Event.kind == "applied", Event.created_at >= start)).all())
+
+
+@app.command()
+def apply(profile: str = typer.Option(None, "--profile", "-p"),
+          match: int = typer.Option(None, "--match", "-m", help="only this match id"),
+          limit: int = typer.Option(None, "-n", help="at most this many jobs"),
+          auto: bool = typer.Option(False, "--auto", help="submit by itself when every required field is filled"),
+          needs: bool = typer.Option(False, "--needs", help="only the jobs saved as 'needs you'")):
+    """Open approved jobs in Chrome and fill them from the profile. Default: you press Submit.
+    --auto: submits complete forms itself; anything missing (CTC, captcha, custom question) is saved as 'needs you'."""
+    from .apply import run_apply
+
+    s = _setup()
+    if match:
+        rows = [m for m in [s.get(Match, match)] if m]
+    else:
+        ids = [p.id for p in active_profiles(s, profile)]
+        rows = s.scalars(select(Match).where(Match.profile_id.in_(ids), Match.status == ("needs_you" if needs else "approved"))).all()
+        rows.sort(key=lambda m: m.score, reverse=True)
+    rows = rows[:limit] if limit else rows
+    if not rows:
+        typer.echo("nothing approved. Approve jobs on the dashboard first.")
+        raise typer.Exit()
+    typer.echo(json.dumps(run_apply(s, rows, _board_slugs(), auto=auto), indent=2))
+
+
+@app.command("auto-apply")
+def auto_apply(profile: str = typer.Option(None, "--profile", "-p"),
+               limit: int = typer.Option(None, "-n", help="at most this many this run (default: what's left of today's limit)"),
+               dry: bool = typer.Option(False, "--dry", help="only list the jobs it would apply to")):
+    """Apply by itself to the best new jobs, up to APPLY_DAILY_LIMIT a day. Complete forms are submitted;
+    forms needing you (captcha, CTC, custom question) are saved as 'needs you'. The scheduled task runs this."""
+    from .apply import run_apply
+
+    s = _setup()
+    st = get_settings()
+    left = max(0, st.apply_daily_limit - applied_today(s))
+    n = min(left, limit) if limit else left
+    rows = auto_picks(s, active_profiles(s, profile), n, st.apply_min_score,
+                      {x.strip() for x in st.apply_sources.split(",") if x.strip()})
+    typer.echo(f"{left} left today; {len(rows)} job(s) picked")
+    for m in rows:
+        typer.echo(f"  {m.score:3} {m.job.company[:18]:18} {m.job.title[:60]}")
+    if dry or not rows:
+        raise typer.Exit()
+    typer.echo(json.dumps(run_apply(s, rows, _board_slugs(), auto=True, gap=(45, 120)), indent=2))
+
+
+@app.command("apply-preview")
+def apply_preview(match: list[int] = typer.Option(..., "--match", "-m")):
+    """Dry run: show what the helper would type into these forms. Types and sends nothing."""
+    from .apply import apply_target, job_in_india, preview
+
+    s = _setup()
+    slugs = _board_slugs()
+    for mid in match:
+        m = s.get(Match, mid)
+        typer.echo(f"\n== {m.job.company} - {m.job.title}")
+        for r in preview([apply_target(m.job, slugs)], m.profile, job_in_india(m.job)):
+            flag = "*" if r["required"] else " "
+            typer.echo(f" {flag} {r['kind']:8} {r['label'][:60]:60} -> {r['value'] if r['value'] else '(you)'}")
+
+
 @app.command()
 def daily(profile: str = typer.Option(None, "--profile", "-p")):
     """run + outreach: what the Windows scheduled task calls once a day."""

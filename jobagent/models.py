@@ -15,8 +15,8 @@ def utcnow() -> datetime:
 
 
 # Match lifecycle shown on the dashboard.
-STATUSES = ["new", "approved", "rejected", "applied", "failed", "interview", "offer", "closed"]
-OLD_STATUSES = {"applying": "approved", "needs_you": "approved"}  # from the removed browser autofill
+STATUSES = ["new", "approved", "rejected", "applying", "needs_you", "applied", "failed", "interview", "offer", "closed"]
+OLD_STATUSES = {"applying": "approved"}  # a run that died mid-form
 
 # HR email lifecycle.
 EMAIL_STATUSES = ["draft", "sent", "replied", "bounced", "failed", "skipped"]

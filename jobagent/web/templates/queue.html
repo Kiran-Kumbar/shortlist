@@ -15,8 +15,8 @@
 {% block body %}
 <div class="top">
   <div>
-    <h1>{{ {"new": "To review", "approved": "Saved", "applied": "Applied", "rejected": "Rejected"}[tab] }}</h1>
-    <p class="sub" style="font-size:14px">{{ {"new": "Fresh matches, best first. Open one: description, your copy-ready details, apply link.", "approved": "Saved for later. Apply on the company site, then tap I applied.", "applied": "You applied. Update when they reply.", "rejected": "Dropped by you, the AI, or closed by the company."}[tab] }}</p>
+    <h1>{{ {"new": "To review", "approved": "Saved", "needs": "Needs you", "applied": "Applied", "rejected": "Rejected"}[tab] }}</h1>
+    <p class="sub" style="font-size:14px">{{ {"new": "Fresh matches, best first. Open one: description, your copy-ready details, apply link.", "approved": "Saved for later. Apply on the company site, then tap I applied.", "needs": "Auto-apply filled these but stopped: a captcha, consent box or question only you can answer. Open the post and finish it.", "applied": "You applied. Update when they reply.", "rejected": "Dropped by you, the AI, or closed by the company."}[tab] }}</p>
     <p class="sub">{{ profile.name }} · {{ profile.data.get("headline", "") }} · {{ profile.data.get("years_experience") }} yrs</p>
   </div>
 </div>
@@ -30,7 +30,7 @@
 
 <div class="tools">
   <nav class="seg" aria-label="Status">
-    {% for t, label in [("new","To review"),("approved","Saved"),("applied","Applied"),("rejected","Rejected")] %}
+    {% for t, label in [("new","To review"),("approved","Saved"),("needs","Needs you"),("applied","Applied"),("rejected","Rejected")] %}
     <a class="{{ 'on' if tab == t }}" href="/?p={{ profile.slug }}&tab={{ t }}">{{ label }}<span class="n">{{ tab_counts[t] }}</span></a>
     {% endfor %}
   </nav>

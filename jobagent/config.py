@@ -15,6 +15,10 @@ class Settings(BaseSettings):
     llm_score_limit: int = 40
     dashboard_user: str = "admin"
     dashboard_password: str = ""
+    # Auto-apply (`jobagent auto-apply`, run by the "Shortlist apply" scheduled task).
+    apply_daily_limit: int = 15  # forms submitted per day, all profiles together
+    apply_min_score: int = 70  # only jobs at least this good are applied to by themselves
+    apply_sources: str = "greenhouse,lever,ashby"  # boards whose forms the helper knows
     # HR emails. Without the app password every email stays a draft.
     gmail_user: str = ""  # defaults to the profile's email
     gmail_app_password: str = ""
